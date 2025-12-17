@@ -1,0 +1,45 @@
+FROM node:20-alpine AS builder
+
+WORKDIR /app
+
+# 安装 pnpm
+RUN npm install -g pnpm
+
+# 复制 workspace 配置
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml* ./
+COPY tsconfig.base.json ./
+
+# 复制 shared 包
+COPY packages/shared ./packages/shared
+
+# 复制 gateway 包
+COPY packages/gateway ./packages/gateway
+
+# 安装依赖并构建
+RUN pnpm install --frozen-lockfile || pnpm install
+RUN pnpm --filter @gw/shared build
+RUN pnpm --filter @gw/gateway build
+
+# 生产阶段
+FROM node:20-alpine
+
+WORKDIR /app
+
+RUN npm install -g pnpm
+
+COPY --from=builder /app/package.json ./
+COPY --from=builder /app/pnpm-workspace.yaml ./
+COPY --from=builder /app/pnpm-lock.yaml* ./
+COPY --from=builder /app/packages/shared/package.json ./packages/shared/
+COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
+COPY --from=builder /app/packages/gateway/package.json ./packages/gateway/
+COPY --from=builder /app/packages/gateway/dist ./packages/gateway/dist
+
+# 只安装生产依赖
+RUN pnpm install --prod --frozen-lockfile || pnpm install --prod
+
+WORKDIR /app/packages/gateway
+
+EXPOSE 3000
+
+CMD ["node", "dist/main.js"]

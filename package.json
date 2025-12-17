@@ -1,0 +1,31 @@
+{
+  "name": "gateway-worker-lab",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Gateway-Worker 分布式游戏服务器框架",
+  "scripts": {
+    "build": "pnpm -r build",
+    "build:shared": "pnpm --filter @gw/shared build",
+    "dev:redis": "docker compose -f docker-compose.dev.yml up -d",
+    "dev:gateway": "pnpm --filter @gw/gateway start:dev",
+    "dev:worker": "pnpm --filter @gw/worker start:dev",
+    "start:gateway": "pnpm --filter @gw/gateway start:prod",
+    "start:worker": "pnpm --filter @gw/worker start:prod",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test",
+    "clean": "pnpm -r clean",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "docker:build": "docker compose build"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.1",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.3.0",
+    "ws": "^8.18.3"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "pnpm": ">=8.0.0"
+  }
+}

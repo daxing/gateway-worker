@@ -1,0 +1,80 @@
+version: '3.8'
+
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "16379:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  gateway1:
+    build:
+      context: .
+      dockerfile: Dockerfile.gateway
+    ports:
+      - "3001:3000"
+    environment:
+      - NODE_ENV=production
+      - GATEWAY_ID=gateway-1
+      - WS_PORT=3000
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  gateway2:
+    build:
+      context: .
+      dockerfile: Dockerfile.gateway
+    ports:
+      - "3002:3000"
+    environment:
+      - NODE_ENV=production
+      - GATEWAY_ID=gateway-2
+      - WS_PORT=3000
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  worker1:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    environment:
+      - NODE_ENV=production
+      - WORKER_ID=worker-1
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - GAME_TYPES=echo,poker
+      - MAX_ROOMS=500
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  worker2:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    environment:
+      - NODE_ENV=production
+      - WORKER_ID=worker-2
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - GAME_TYPES=echo,chess
+      - MAX_ROOMS=500
+    depends_on:
+      redis:
+        condition: service_healthy
+
+volumes:
+  redis_data:

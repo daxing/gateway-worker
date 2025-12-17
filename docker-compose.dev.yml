@@ -1,0 +1,16 @@
+version: '3.8'
+
+# 本地开发用的 Docker Compose
+# 只启动 Redis，Gateway 和 Worker 在本地运行
+
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "16379:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_dev_data:/data
+
+volumes:
+  redis_dev_data:
