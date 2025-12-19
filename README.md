@@ -317,14 +317,28 @@ docker compose logs -f
 docker compose down
 ```
 
-### 生产部署建议
+### 生产部署
 
-1. **负载均衡**: 使用 Nginx/HAProxy 作为WebSocket负载均衡器
-2. **Redis集群**: 使用Redis Cluster保证高可用
-3. **监控**: 集成Prometheus + Grafana
-4. **日志**: 使用ELK或Loki进行日志聚合
+```bash
+# 构建生产镜像
+pnpm docker:prod:build
 
-详见 [部署文档](docs/开发指南.md#9-测试与部署)
+# 启动生产环境 (3 Gateway + 3 Worker + Nginx + Prometheus + Grafana)
+pnpm docker:prod:up
+
+# 查看生产日志
+docker compose -f docker-compose.prod.yml logs -f
+
+# 停止生产环境
+pnpm docker:prod:down
+```
+
+生产环境端口：
+- **Nginx负载均衡**: `http://localhost:80` (WebSocket: `/ws`)
+- **Prometheus**: `http://localhost:9090`
+- **Grafana**: `http://localhost:3000` (admin/admin)
+
+详见 [部署文档](docs/DEPLOYMENT.md)
 
 ## 📊 性能基准
 
@@ -340,6 +354,7 @@ docker compose down
 ## 📖 文档
 
 - [开发指南](docs/开发指南.md) - 完整的架构设计和开发文档
+- [部署指南](docs/DEPLOYMENT.md) - 生产环境部署和运维手册
 - [API文档](docs/api.md) - 消息协议和API接口
 - [运维手册](docs/ops.md) - 部署、监控、故障排查
 

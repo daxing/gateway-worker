@@ -1,7 +1,13 @@
+/// <reference types="jest" />
 /**
  * Gateway-Worker 端到端集成测试
  * 测试完整的消息流：Client -> Gateway -> Redis -> Worker -> Redis -> Gateway -> Client
  */
+import * as dotenv from 'dotenv';
+import * as path from 'path';
+
+// 加载根目录的 .env 文件
+dotenv.config({ path: path.resolve(__dirname, '../../../../.env') });
 
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
@@ -20,7 +26,8 @@ class MockWorkerService {
     this.workerId = workerId;
     this.redisClient = new Redis({
       host: process.env.REDIS_HOST || 'localhost',
-      port: parseInt(process.env.REDIS_PORT || '6379'),
+      port: parseInt(process.env.REDIS_PORT || '16379'),
+      password: process.env.REDIS_PASSWORD,
     });
     this.redisSub = this.redisClient.duplicate();
   }

@@ -7,7 +7,7 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "16379:6379"
+      - "6379:6379"
     command: redis-server --appendonly yes
     volumes:
       - redis_dev_data:/data

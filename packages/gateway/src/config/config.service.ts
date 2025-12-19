@@ -24,7 +24,7 @@ export class ConfigService {
     this.port = parseInt(process.env.GATEWAY_PORT || '18080', 10);
     this.adminPort = parseInt(process.env.GATEWAY_ADMIN_PORT || '18081', 10);
     this.redisHost = process.env.REDIS_HOST || 'localhost';
-    this.redisPort = parseInt(process.env.REDIS_PORT || '16379', 10);
+    this.redisPort = parseInt(process.env.REDIS_PORT || '6379', 10);
     this.redisPassword = process.env.REDIS_PASSWORD;
     this.heartbeatInterval = parseInt(process.env.HEARTBEAT_INTERVAL || '30000', 10);
     this.heartbeatTimeout = parseInt(process.env.HEARTBEAT_TIMEOUT || '90000', 10);

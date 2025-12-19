@@ -20,7 +20,7 @@ export class ConfigService {
     this.workerId = process.env.WORKER_ID || `worker-${uuid().substring(0, 8)}`;
     this.adminPort = parseInt(process.env.WORKER_ADMIN_PORT || '18082', 10);
     this.redisHost = process.env.REDIS_HOST || 'localhost';
-    this.redisPort = parseInt(process.env.REDIS_PORT || '16379', 10);
+    this.redisPort = parseInt(process.env.REDIS_PORT || '6379', 10);
     this.redisPassword = process.env.REDIS_PASSWORD;
     this.maxRooms = parseInt(process.env.MAX_ROOMS || '500', 10);
 

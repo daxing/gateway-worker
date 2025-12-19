@@ -19,8 +19,9 @@ describe('Worker Admin API (Integration)', () => {
 
   const mockConfigService = {
     workerId: 'worker-test-integration',
-    redisHost: 'localhost',
-    redisPort: 16379,
+    redisHost: process.env.REDIS_HOST || 'localhost',
+    redisPort: parseInt(process.env.REDIS_PORT || '6379', 10),
+    redisPassword: process.env.REDIS_PASSWORD,
     adminPort: 18082,
     heartbeatInterval: 30000,
     maxRooms: 500,
