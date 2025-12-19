@@ -13,10 +13,15 @@
     "start:worker": "pnpm --filter @gw/worker start:prod",
     "lint": "pnpm -r lint",
     "test": "pnpm -r test",
+    "test:e2e": "pnpm --filter @gw/gateway test e2e",
+    "test:load": "ts-node scripts/load-test.ts",
     "clean": "pnpm -r clean",
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down",
-    "docker:build": "docker compose build"
+    "docker:build": "docker compose build",
+    "docker:prod:up": "docker compose -f docker-compose.prod.yml up -d",
+    "docker:prod:down": "docker compose -f docker-compose.prod.yml down",
+    "docker:prod:build": "docker compose -f docker-compose.prod.yml build"
   },
   "devDependencies": {
     "@types/ws": "^8.18.1",

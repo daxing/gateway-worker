@@ -1,0 +1,36 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: 'gateway-worker-cluster'
+
+scrape_configs:
+  # Gateway 指标
+  - job_name: 'gateway'
+    static_configs:
+      - targets:
+          - 'gateway1:3001'
+          - 'gateway2:3001'
+          - 'gateway3:3001'
+    metrics_path: '/metrics'
+
+  # Worker 指标
+  - job_name: 'worker'
+    static_configs:
+      - targets:
+          - 'worker1:3002'
+          - 'worker2:3002'
+          - 'worker3:3002'
+    metrics_path: '/metrics'
+
+  # Redis 指标
+  - job_name: 'redis'
+    static_configs:
+      - targets:
+          - 'redis-exporter:9121'
+
+  # Prometheus 自身
+  - job_name: 'prometheus'
+    static_configs:
+      - targets:
+          - 'localhost:9090'

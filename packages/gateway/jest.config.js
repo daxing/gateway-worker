@@ -2,6 +2,7 @@ module.exports = {
   moduleFileExtensions: ['js', 'json', 'ts'],
   rootDir: '.',
   testRegex: '(test|src)/.*\\.spec\\.ts$',
+  testPathIgnorePatterns: ['/node_modules/', '/e2e/'],  // 默认忽略e2e测试
   transform: {
     '^.+\\.(t|j)s$': [
       'ts-jest',
