@@ -29,6 +29,7 @@
     "pnpm": ">=8.0.0"
   },
   "dependencies": {
-    "dotenv": "^17.2.3"
+    "dotenv": "^17.2.3",
+    "prom-client": "^15.1.3"
   }
 }

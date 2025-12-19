@@ -5,6 +5,7 @@ import { ConnectionModule } from './connection/connection.module';
 import { WsGatewayModule } from './ws/ws.module';
 import { AdminModule } from './admin/admin.module';
 import { RateLimitModule } from './ratelimit/rate-limit.module';
+import { MetricsModule } from './metrics/metrics.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { RateLimitModule } from './ratelimit/rate-limit.module';
     WsGatewayModule,
     AdminModule,
     RateLimitModule,
+    MetricsModule,
   ],
 })
 export class GatewayModule {}
