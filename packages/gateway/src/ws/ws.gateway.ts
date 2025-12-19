@@ -5,11 +5,12 @@ import {
   OnGatewayDisconnect,
 } from '@nestjs/websockets';
 import { WebSocket } from 'ws';
-import { ClientMessage, RedisChannels, RedisKeys } from '@gw/shared';
+import { ClientMessage, MessageId, RedisChannels, RedisKeys } from '@gw/shared';
 import { ConfigService } from '../config/config.service';
 import { ConnectionService } from '../connection/connection.service';
 import { RedisService } from '../redis/redis.service';
 import { MessageRouterService } from './message-router.service';
+import { RateLimiterService } from '../ratelimit/rate-limiter.service';
 
 @WebSocketGateway({
   path: '/ws',
@@ -25,6 +26,7 @@ export class WsGateway
     private readonly connectionService: ConnectionService,
     private readonly redisService: RedisService,
     private readonly messageRouterService: MessageRouterService,
+    private readonly rateLimiterService: RateLimiterService,
   ) {}
 
   onModuleInit() {
@@ -48,6 +50,12 @@ export class WsGateway
       return;
     }
 
+    // 检查连接速率限制
+    if (!this.rateLimiterService.checkConnectionRate()) {
+      client.close(4029, 'RATE_LIMITED');
+      return;
+    }
+
     // 创建连接
     const connection = this.connectionService.createConnection(client);
 
@@ -58,6 +66,16 @@ export class WsGateway
         const conn = this.connectionService.getConnection(connection.id);
 
         if (conn) {
+          // 检查消息速率限制
+          const rateCheck = this.rateLimiterService.checkMessageRate(connection.id);
+          if (!rateCheck.allowed) {
+            this.connectionService.send(connection.id, MessageId.ERROR, {
+              error: 'RATE_LIMITED',
+              retryAfter: rateCheck.retryAfter,
+            });
+            return;
+          }
+
           await this.messageRouterService.handleMessage(conn, message);
         }
       } catch (error) {
@@ -123,6 +141,9 @@ export class WsGateway
       if (connection.userId) {
         await this.redisService.client.del(RedisKeys.session(connection.userId));
       }
+
+      // 清理限流计数器
+      this.rateLimiterService.removeConnection(connectionId);
 
       // 移除连接
       this.connectionService.removeConnection(connectionId, 'disconnected');

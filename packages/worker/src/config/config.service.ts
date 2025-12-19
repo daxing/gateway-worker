@@ -9,11 +9,23 @@ export class ConfigService {
   readonly redisPassword?: string;
   readonly maxRooms: number;
 
+  // 熔断器配置
+  readonly circuitFailureThreshold: number;
+  readonly circuitSuccessThreshold: number;
+  readonly circuitOpenTimeout: number;
+  readonly maxPendingRequests: number;
+
   constructor() {
     this.workerId = process.env.WORKER_ID || `worker-${uuid().substring(0, 8)}`;
     this.redisHost = process.env.REDIS_HOST || 'localhost';
     this.redisPort = parseInt(process.env.REDIS_PORT || '16379', 10);
     this.redisPassword = process.env.REDIS_PASSWORD;
     this.maxRooms = parseInt(process.env.MAX_ROOMS || '500', 10);
+
+    // 熔断器配置
+    this.circuitFailureThreshold = parseInt(process.env.CIRCUIT_FAILURE_THRESHOLD || '10', 10);
+    this.circuitSuccessThreshold = parseInt(process.env.CIRCUIT_SUCCESS_THRESHOLD || '5', 10);
+    this.circuitOpenTimeout = parseInt(process.env.CIRCUIT_OPEN_TIMEOUT || '30000', 10);
+    this.maxPendingRequests = parseInt(process.env.MAX_PENDING_REQUESTS || '1000', 10);
   }
 }

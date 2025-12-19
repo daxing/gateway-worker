@@ -3,10 +3,11 @@ import { RoomManagerService } from './room-manager.service';
 import { MessageHandlerService } from './message-handler.service';
 import { RoomRegistryService } from './room-registry.service';
 import { AuthModule } from '../auth/auth.module';
+import { CircuitBreakerModule } from '../circuit-breaker/circuit-breaker.module';
 
 @Global()
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, CircuitBreakerModule],
   providers: [RoomManagerService, MessageHandlerService, RoomRegistryService],
   exports: [RoomManagerService],
 })

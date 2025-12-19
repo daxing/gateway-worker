@@ -11,6 +11,7 @@ import { ConfigService } from '../config/config.service';
 import { RoomManagerService } from './room-manager.service';
 import { AuthService } from '../auth/auth.service';
 import { ClientProxy } from './client-proxy';
+import { CircuitBreakerService } from '../circuit-breaker/circuit-breaker.service';
 import { v4 as uuid } from 'uuid';
 
 @Injectable()
@@ -23,6 +24,7 @@ export class MessageHandlerService implements OnModuleInit {
     private readonly config: ConfigService,
     private readonly roomManager: RoomManagerService,
     private readonly authService: AuthService,
+    private readonly circuitBreaker: CircuitBreakerService,
   ) {
     this.workerId = config.workerId;
   }
@@ -38,25 +40,57 @@ export class MessageHandlerService implements OnModuleInit {
       const msg = JSON.parse(rawMessage) as GatewayToWorkerMessage;
       this.logger.debug(`Received message type=${msg.type} msgId=${msg.msgId} from gateway ${msg.gatewayId}`);
 
-      switch (msg.type) {
-        case 'auth':
-          await this.handleAuthRequest(msg);
-          break;
+      // 检查熔断器状态
+      const canProcess = this.circuitBreaker.canProcess();
+      if (!canProcess.allowed) {
+        this.logger.warn(`Circuit breaker rejected request: ${canProcess.reason}`);
+        await this.sendErrorResponse(msg, canProcess.reason!);
+        return;
+      }
 
-        case 'client-message':
-          await this.handleClientMessage(msg);
-          break;
+      this.circuitBreaker.startRequest();
 
-        case 'client-disconnect':
-          await this.handleClientDisconnect(msg);
-          break;
+      try {
+        switch (msg.type) {
+          case 'auth':
+            await this.handleAuthRequest(msg);
+            break;
 
-        default:
-          this.logger.warn(`Unknown message type: ${msg.type}`);
+          case 'client-message':
+            await this.handleClientMessage(msg);
+            break;
+
+          case 'client-disconnect':
+            await this.handleClientDisconnect(msg);
+            break;
+
+          default:
+            this.logger.warn(`Unknown message type: ${msg.type}`);
+        }
+
+        this.circuitBreaker.onSuccess();
+      } catch (innerError) {
+        this.circuitBreaker.onFailure(innerError as Error);
+        throw innerError;
       }
     } catch (error) {
       this.logger.error(`Failed to handle message: ${error}`);
     }
+  }
+
+  /**
+   * 发送错误响应（熔断时使用）
+   */
+  private async sendErrorResponse(msg: GatewayToWorkerMessage, error: string): Promise<void> {
+    const response: WorkerToGatewayMessage = {
+      type: 'client-response',
+      workerId: this.workerId,
+      connectionId: msg.connectionId,
+      msgId: MessageId.ERROR,
+      payload: { success: false, error },
+      timestamp: Date.now(),
+    };
+    await this.sendToGateway(msg.gatewayId, response);
   }
 
   private async handleAuthRequest(msg: GatewayToWorkerMessage): Promise<void> {
