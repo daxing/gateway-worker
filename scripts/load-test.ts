@@ -15,7 +15,7 @@
  */
 
 import WebSocket from 'ws';
-import { MessageId } from '../packages/shared/src';
+import { MessageId } from '@gw/shared';
 import { performance } from 'perf_hooks';
 
 interface TestConfig {
@@ -416,11 +416,11 @@ class LoadTester {
 function parseArgs(): TestConfig {
   const args = process.argv.slice(2);
   const config: TestConfig = {
-    wsUrl: process.env.WS_URL || 'ws://localhost:3001/ws',
+    wsUrl: process.env.WS_URL || 'ws://localhost:18081/ws',
     scenario: 'connections',
     clients: 100,
     duration: 30,
-    messageRate: 10,
+    messageRate: 50,
   };
 
   for (let i = 0; i < args.length; i += 2) {
