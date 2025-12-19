@@ -7,7 +7,6 @@ export class ConfigService {
   readonly redisHost: string;
   readonly redisPort: number;
   readonly redisPassword?: string;
-  readonly gameTypes: string[];
   readonly maxRooms: number;
 
   constructor() {
@@ -15,7 +14,6 @@ export class ConfigService {
     this.redisHost = process.env.REDIS_HOST || 'localhost';
     this.redisPort = parseInt(process.env.REDIS_PORT || '16379', 10);
     this.redisPassword = process.env.REDIS_PASSWORD;
-    this.gameTypes = (process.env.GAME_TYPES || 'default').split(',');
     this.maxRooms = parseInt(process.env.MAX_ROOMS || '500', 10);
   }
 }

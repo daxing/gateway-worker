@@ -2,9 +2,10 @@
  * 简单的 WebSocket 测试客户端
  */
 
+require('dotenv').config();
 const WebSocket = require('ws');
 
-const WS_URL = process.env.WS_URL || 'ws://localhost:18080';
+const WS_URL = process.env.WS_URL || 'ws://localhost:18080/ws';
 const TOKEN = process.env.TOKEN || 'user_test123';
 
 // 消息 ID

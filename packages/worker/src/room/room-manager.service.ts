@@ -35,6 +35,13 @@ export class RoomManagerService {
   }
 
   /**
+   * 获取所有已注册的房间类型
+   */
+  getRegisteredGameTypes(): string[] {
+    return Array.from(this.roomTypes.keys());
+  }
+
+  /**
    * 创建房间
    */
   async createRoom(

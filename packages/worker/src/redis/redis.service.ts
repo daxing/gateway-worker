@@ -11,6 +11,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   readonly subscriber: Redis;
 
   private messageHandlers: Map<string, (message: string) => void> = new Map();
+  private registeredGameTypes: string[] = [];
 
   constructor(private readonly configService: ConfigService) {
     const redisConfig = {
@@ -40,9 +41,6 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       }
     });
 
-    // 注册Worker
-    await this.registerWorker();
-
     // 订阅通道
     await this.subscribeToChannels();
   }
@@ -56,11 +54,11 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * 注册Worker
+   * 注册Worker（由 RoomRegistryService 调用）
    */
-  private async registerWorker(): Promise<void> {
+  async registerWorker(gameTypes: string[]): Promise<void> {
     const workerId = this.configService.workerId;
-    const gameTypes = this.configService.gameTypes;
+    this.registeredGameTypes = gameTypes;
 
     // 注册Worker信息
     await this.client.hset(RedisKeys.worker(workerId), {
@@ -89,7 +87,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
    */
   private async unregisterWorker(): Promise<void> {
     const workerId = this.configService.workerId;
-    const gameTypes = this.configService.gameTypes;
+    const gameTypes = this.registeredGameTypes;
 
     // 更新状态为离线
     await this.client.hset(RedisKeys.worker(workerId), 'status', 'offline');
