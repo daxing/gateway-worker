@@ -3,6 +3,8 @@ import { ConfigModule } from './config/config.module';
 import { RedisModule } from './redis/redis.module';
 import { ConnectionModule } from './connection/connection.module';
 import { WsGatewayModule } from './ws/ws.module';
+import { AdminModule } from './admin/admin.module';
+import { RateLimitModule } from './ratelimit/rate-limit.module';
 
 @Module({
   imports: [
@@ -10,6 +12,8 @@ import { WsGatewayModule } from './ws/ws.module';
     RedisModule,
     ConnectionModule,
     WsGatewayModule,
+    AdminModule,
+    RateLimitModule,
   ],
 })
 export class GatewayModule {}

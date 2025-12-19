@@ -10,6 +10,7 @@ import { GatewayModule } from './gateway.module';
 import { ConfigService } from './config/config.service';
 
 async function bootstrap() {
+  // 创建主应用（WebSocket 服务）
   const app = await NestFactory.create(GatewayModule);
 
   // 使用 WS 适配器
@@ -17,9 +18,12 @@ async function bootstrap() {
 
   const configService = app.get(ConfigService);
   const port = configService.port;
+  const adminPort = configService.adminPort;
 
-  await app.listen(port);
-  console.log(`[Gateway] Started on port ${port}, id: ${configService.gatewayId}`);
+  // 启动主应用（WebSocket + HTTP Admin API）
+  await app.listen(adminPort);
+  console.log(`[Gateway] Admin API started on port ${adminPort}`);
+  console.log(`[Gateway] WebSocket server started on port ${port}, id: ${configService.gatewayId}`);
 }
 
 bootstrap();

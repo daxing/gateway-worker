@@ -9,10 +9,16 @@ import { WorkerModule } from './worker.module';
 import { ConfigService } from './config/config.service';
 
 async function bootstrap() {
-  const app = await NestFactory.createApplicationContext(WorkerModule);
+  // 创建 HTTP 应用（用于 Admin API）
+  const app = await NestFactory.create(WorkerModule);
 
   const configService = app.get(ConfigService);
+  const adminPort = configService.adminPort;
+
+  // 启动 HTTP Admin API
+  await app.listen(adminPort);
   console.log(`[Worker] Started, id: ${configService.workerId}`);
+  console.log(`[Worker] Admin API started on port ${adminPort}`);
 
   // 优雅关闭
   process.on('SIGINT', async () => {
