@@ -84,3 +84,68 @@ export interface PlayerInfo {
   avatar?: string;
   joinedAt: number;
 }
+
+/**
+ * 房间迁移状态
+ */
+export type MigrationStatus =
+  | 'pending'
+  | 'snapshotting'
+  | 'transferring'
+  | 'restoring'
+  | 'verifying'
+  | 'completed'
+  | 'failed';
+
+/**
+ * 房间快照 - 用于迁移
+ */
+export interface RoomSnapshot {
+  roomId: string;
+  gameType: string;
+  maxPlayers: number;
+  config: Record<string, unknown>;
+  status: RoomStatus;
+  createdAt: number;
+  
+  // 玩家信息
+  players: Array<{
+    userId: string;
+    gatewayId: string;
+    connectionId: string;
+    playerInfo: PlayerInfo;
+  }>;
+  
+  // 游戏状态（由具体游戏房间序列化）
+  gameState: unknown;
+  
+  // 快照元数据
+  snapshotVersion: number;
+  snapshotTime: number;
+  sourceWorkerId: string;
+}
+
+/**
+ * 房间迁移请求
+ */
+export interface RoomMigrationRequest {
+  roomId: string;
+  sourceWorkerId: string;
+  targetWorkerId: string;
+  reason?: string;
+  priority?: 'low' | 'normal' | 'high';
+}
+
+/**
+ * 房间迁移结果
+ */
+export interface RoomMigrationResult {
+  success: boolean;
+  roomId: string;
+  sourceWorkerId: string;
+  targetWorkerId: string;
+  migrationTime?: number;
+  error?: string;
+  status: MigrationStatus;
+}
+

@@ -133,4 +133,66 @@ export class AdminController {
   resume() {
     return this.adminService.resume();
   }
+
+  // ============ 迁移相关接口 ============
+
+  /**
+   * 创建房间快照
+   */
+  @Post('rooms/:roomId/snapshot')
+  @HttpCode(HttpStatus.OK)
+  createRoomSnapshot(@Param('roomId') roomId: string) {
+    return this.adminService.createRoomSnapshot(roomId);
+  }
+
+  /**
+   * 从快照恢复房间
+   */
+  @Post('rooms/restore')
+  @HttpCode(HttpStatus.OK)
+  restoreRoom(@Body() body: { snapshot: unknown }) {
+    return this.adminService.restoreRoomFromSnapshot(body.snapshot);
+  }
+
+  /**
+   * 清理迁移后的源房间
+   */
+  @Post('rooms/:roomId/cleanup')
+  @HttpCode(HttpStatus.OK)
+  cleanupRoom(@Param('roomId') roomId: string) {
+    return this.adminService.cleanupMigratedRoom(roomId);
+  }
+
+  /**
+   * 发起房间迁移
+   */
+  @Post('migrate')
+  @HttpCode(HttpStatus.OK)
+  migrateRoom(
+    @Body()
+    body: {
+      roomId: string;
+      sourceWorkerId: string;
+      targetWorkerId: string;
+      reason?: string;
+    },
+  ) {
+    return this.adminService.migrateRoom(body);
+  }
+
+  /**
+   * 获取迁移状态
+   */
+  @Get('migrate/:roomId/status')
+  getMigrationStatus(@Param('roomId') roomId: string) {
+    return this.adminService.getMigrationStatus(roomId);
+  }
+
+  /**
+   * 获取所有活跃迁移
+   */
+  @Get('migrate/active')
+  getActiveMigrations() {
+    return this.adminService.getActiveMigrations();
+  }
 }

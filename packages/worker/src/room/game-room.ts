@@ -1,4 +1,4 @@
-import { RoomStatus, PlayerInfo } from '@gw/shared';
+import { RoomStatus, PlayerInfo, RoomSnapshot } from '@gw/shared';
 import { ClientProxy } from './client-proxy';
 
 /**
@@ -20,6 +20,10 @@ export abstract class GameRoom {
   autoDisposeTimeout = 60000; // 1分钟
 
   private disposeTimer: NodeJS.Timeout | null = null;
+  
+  // 迁移相关
+  isMigrating = false;
+  sourceWorkerId?: string; // 如果是从迁移恢复的，记录源 Worker
 
   constructor(
     roomId: string,
@@ -161,5 +165,96 @@ export abstract class GameRoom {
     }
 
     await this.onDispose();
+  }
+
+  // ============ 迁移相关方法 ============
+
+  /**
+   * 创建房间快照用于迁移
+   * 子类可以覆盖 getGameState() 来序列化游戏特定状态
+   */
+  createSnapshot(workerId: string): RoomSnapshot {
+    const players: RoomSnapshot['players'] = [];
+    
+    for (const [userId, client] of this.players) {
+      const playerInfo = this.playerInfos.get(userId);
+      if (playerInfo) {
+        players.push({
+          userId,
+          gatewayId: client.gatewayId,
+          connectionId: client.connectionId,
+          playerInfo,
+        });
+      }
+    }
+
+    return {
+      roomId: this.roomId,
+      gameType: this.gameType,
+      maxPlayers: this.maxPlayers,
+      config: { ...this.config },
+      status: this.status,
+      createdAt: this.createdAt,
+      players,
+      gameState: this.getGameState(),
+      snapshotVersion: 1,
+      snapshotTime: Date.now(),
+      sourceWorkerId: workerId,
+    };
+  }
+
+  /**
+   * 从快照恢复房间状态
+   * 子类可以覆盖 restoreGameState() 来恢复游戏特定状态
+   */
+  restoreFromSnapshot(snapshot: RoomSnapshot): void {
+    this.status = snapshot.status;
+    this.sourceWorkerId = snapshot.sourceWorkerId;
+    
+    // 恢复玩家信息（ClientProxy 需要在 RoomManager 中重建）
+    for (const player of snapshot.players) {
+      this.playerInfos.set(player.userId, player.playerInfo);
+    }
+    
+    // 恢复游戏状态
+    this.restoreGameState(snapshot.gameState);
+  }
+
+  /**
+   * 获取游戏特定状态（子类需要覆盖）
+   * 返回可 JSON 序列化的对象
+   */
+  protected getGameState(): unknown {
+    return null;
+  }
+
+  /**
+   * 恢复游戏特定状态（子类需要覆盖）
+   */
+  protected restoreGameState(state: unknown): void {
+    // 默认不做任何事情
+  }
+
+  /**
+   * 迁移前的准备工作（可选覆盖）
+   * 例如：暂停游戏逻辑、保存关键状态
+   */
+  async onMigrationStart(): Promise<void> {
+    this.isMigrating = true;
+  }
+
+  /**
+   * 迁移完成后的回调（可选覆盖）
+   * 在新 Worker 上调用
+   */
+  async onMigrationComplete(): Promise<void> {
+    this.isMigrating = false;
+  }
+
+  /**
+   * 迁移失败时的回调（可选覆盖）
+   */
+  async onMigrationFailed(error: string): Promise<void> {
+    this.isMigrating = false;
   }
 }

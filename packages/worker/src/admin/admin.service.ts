@@ -1,8 +1,9 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, Inject, forwardRef } from '@nestjs/common';
 import { ConfigService } from '../config/config.service';
 import { RedisService } from '../redis/redis.service';
 import { RoomManagerService } from '../room/room-manager.service';
 import { CircuitBreakerService } from '../circuit-breaker/circuit-breaker.service';
+import { RoomSnapshot, RoomMigrationRequest } from '@gw/shared';
 
 /**
  * Worker Admin 服务
@@ -343,6 +344,223 @@ export class AdminService {
       rss: Math.round(used.rss / 1024 / 1024 * 100) / 100,
       external: Math.round(used.external / 1024 / 1024 * 100) / 100,
       unit: 'MB',
+    };
+  }
+
+  // ============ 迁移相关方法 ============
+
+  /**
+   * 创建房间快照
+   */
+  createRoomSnapshot(roomId: string) {
+    const room = this.roomManagerService.getRoom(roomId);
+    if (!room) {
+      throw new NotFoundException(`Room ${roomId} not found`);
+    }
+
+    try {
+      const snapshot = room.createSnapshot(this.configService.workerId);
+      this.logger.log(`Created snapshot for room ${roomId}`);
+      
+      return {
+        success: true,
+        snapshot,
+      };
+    } catch (error) {
+      this.logger.error(`Failed to create snapshot for room ${roomId}`, error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
+    }
+  }
+
+  /**
+   * 从快照恢复房间
+   */
+  async restoreRoomFromSnapshot(snapshotData: unknown) {
+    try {
+      const snapshot = snapshotData as RoomSnapshot;
+      
+      if (!snapshot.roomId || !snapshot.gameType) {
+        return {
+          success: false,
+          error: 'Invalid snapshot data',
+        };
+      }
+
+      // 检查房间是否已存在
+      if (this.roomManagerService.getRoom(snapshot.roomId)) {
+        return {
+          success: false,
+          error: `Room ${snapshot.roomId} already exists`,
+        };
+      }
+
+      // 创建房间
+      const room = await this.roomManagerService.createRoomFromSnapshot(snapshot);
+      if (!room) {
+        return {
+          success: false,
+          error: 'Failed to create room from snapshot',
+        };
+      }
+
+      // 恢复状态
+      room.restoreFromSnapshot(snapshot);
+
+      // 重建玩家代理
+      for (const player of snapshot.players) {
+        await this.roomManagerService.rebuildClientProxy(
+          room,
+          player.userId,
+          player.gatewayId,
+          player.connectionId,
+          player.playerInfo,
+        );
+      }
+
+      // 通知迁移完成
+      await room.onMigrationComplete();
+
+      this.logger.log(`Restored room ${snapshot.roomId} from snapshot, players: ${snapshot.players.length}`);
+      
+      return {
+        success: true,
+        roomId: snapshot.roomId,
+        playerCount: snapshot.players.length,
+      };
+    } catch (error) {
+      this.logger.error('Failed to restore room from snapshot', error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
+    }
+  }
+
+  /**
+   * 清理迁移后的源房间
+   */
+  async cleanupMigratedRoom(roomId: string) {
+    const room = this.roomManagerService.getRoom(roomId);
+    if (!room) {
+      return {
+        success: true,
+        message: 'Room already removed',
+      };
+    }
+
+    try {
+      // 清空玩家（不通知，因为他们已经在新 Worker 上）
+      room.players.clear();
+      room.playerInfos.clear();
+
+      // 销毁房间
+      await room.dispose();
+      this.roomManagerService.removeRoom(roomId);
+
+      this.logger.log(`Cleaned up migrated room ${roomId}`);
+      
+      return {
+        success: true,
+        roomId,
+      };
+    } catch (error) {
+      this.logger.error(`Failed to cleanup room ${roomId}`, error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
+    }
+  }
+
+  /**
+   * 发起房间迁移（协调者角色）
+   */
+  async migrateRoom(request: RoomMigrationRequest) {
+    const { roomId, sourceWorkerId, targetWorkerId, reason } = request;
+    const startTime = Date.now();
+
+    this.logger.log(`Starting migration for room ${roomId}: ${sourceWorkerId} -> ${targetWorkerId}`);
+
+    try {
+      // 1. 如果是源 Worker，创建快照
+      if (sourceWorkerId === this.configService.workerId) {
+        const snapshotResult = this.createRoomSnapshot(roomId);
+        if (!snapshotResult.success) {
+          throw new Error('Failed to create snapshot');
+        }
+
+        // 通过 Redis 发送快照到目标 Worker
+        const channel = `gf:migration:${targetWorkerId}`;
+        await this.redisService.client.publish(channel, JSON.stringify({
+          type: 'restore',
+          snapshot: snapshotResult.snapshot,
+          sourceWorkerId,
+        }));
+
+        return {
+          success: true,
+          status: 'snapshot_sent',
+          roomId,
+          targetWorkerId,
+        };
+      }
+
+      // 2. 如果是目标 Worker，等待快照（由消息处理器处理）
+      return {
+        success: true,
+        status: 'waiting_for_snapshot',
+        roomId,
+      };
+    } catch (error) {
+      this.logger.error(`Migration failed for room ${roomId}`, error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+        roomId,
+        migrationTime: Date.now() - startTime,
+      };
+    }
+  }
+
+  /**
+   * 获取迁移状态
+   */
+  getMigrationStatus(roomId: string) {
+    const room = this.roomManagerService.getRoom(roomId);
+    
+    return {
+      roomId,
+      exists: !!room,
+      isMigrating: room?.isMigrating || false,
+      sourceWorkerId: room?.sourceWorkerId,
+    };
+  }
+
+  /**
+   * 获取所有活跃迁移
+   */
+  getActiveMigrations() {
+    const rooms = this.roomManagerService.getAllRooms();
+    const migrating: Array<{
+      roomId: string;
+      sourceWorkerId?: string;
+    }> = [];
+
+    for (const [roomId, room] of rooms) {
+      if (room.isMigrating) {
+        migrating.push({
+          roomId,
+          sourceWorkerId: room.sourceWorkerId,
+        });
+      }
+    }
+
+    return {
+      count: migrating.length,
+      migrations: migrating,
     };
   }
 }

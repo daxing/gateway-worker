@@ -5,6 +5,7 @@ import {
   MessageId,
   WorkerToGatewayMessage,
   PlayerInfo,
+  RoomSnapshot,
 } from '@gw/shared';
 import { ConfigService } from '../config/config.service';
 import { RedisService } from '../redis/redis.service';
@@ -324,5 +325,101 @@ export class RoomManagerService {
    */
   getRoomCount(): number {
     return this.rooms.size;
+  }
+
+  // ============ 迁移相关方法 ============
+
+  /**
+   * 从快照创建房间（用于迁移恢复）
+   */
+  async createRoomFromSnapshot(snapshot: RoomSnapshot): Promise<GameRoom | null> {
+    // 获取房间类型
+    const RoomClass = this.roomTypes.get(snapshot.gameType);
+    if (!RoomClass) {
+      this.logger.warn(`Unknown game type for migration: ${snapshot.gameType}`);
+      return null;
+    }
+
+    // 创建房间实例
+    const room = new RoomClass(
+      snapshot.roomId,
+      snapshot.gameType,
+      snapshot.maxPlayers,
+      snapshot.config,
+    );
+
+    // 设置创建时间为原始时间
+    (room as any).createdAt = snapshot.createdAt;
+
+    // 存储房间
+    this.rooms.set(snapshot.roomId, room);
+
+    // 更新Redis（使用当前Worker ID）
+    await this.updateRoomInRedis(room);
+
+    this.logger.log(`Room created from snapshot: ${snapshot.roomId}`);
+    return room;
+  }
+
+  /**
+   * 重建客户端代理（用于迁移恢复）
+   */
+  async rebuildClientProxy(
+    room: GameRoom,
+    userId: string,
+    gatewayId: string,
+    connectionId: string,
+    playerInfo: PlayerInfo,
+  ): Promise<void> {
+    // 创建新的 ClientProxy
+    const client = new ClientProxy(
+      userId,
+      gatewayId,
+      connectionId,
+      this.redisService,
+      this.configService.workerId,
+    );
+    client.roomId = room.roomId;
+
+    // 添加到房间
+    room.players.set(userId, client);
+    room.playerInfos.set(userId, playerInfo);
+
+    // 更新 Redis 房间成员
+    await this.redisService.client.hset(
+      RedisKeys.roomMembers(room.roomId),
+      userId,
+      JSON.stringify({
+        gatewayId,
+        connectionId,
+        joinedAt: playerInfo.joinedAt,
+      }),
+    );
+
+    // 更新 Redis 用户房间映射
+    await this.redisService.client.set(
+      RedisKeys.userRoom(userId),
+      room.roomId,
+    );
+
+    this.logger.debug(`Rebuilt client proxy for user ${userId} in room ${room.roomId}`);
+  }
+
+  /**
+   * 移除房间（不通知玩家，用于迁移清理）
+   */
+  removeRoom(roomId: string): void {
+    this.rooms.delete(roomId);
+  }
+
+  /**
+   * 获取总玩家数
+   */
+  getTotalPlayerCount(): number {
+    let total = 0;
+    for (const room of this.rooms.values()) {
+      total += room.playerCount;
+    }
+    return total;
   }
 }

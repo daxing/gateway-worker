@@ -34,6 +34,10 @@ export enum MessageId {
   PLAYER_LEFT = 4004,
   ROOM_CLOSING = 4005,
 
+  // ============ 房间迁移 4500-4599 ============
+  ROOM_MIGRATING = 4500,        // 通知客户端房间正在迁移
+  ROOM_MIGRATION_COMPLETE = 4501, // 迁移完成通知
+
   // ============ 错误 5000-5999 ============
   ERROR = 5000,
 }
