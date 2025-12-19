@@ -110,7 +110,7 @@ export class RoomManagerService {
     }
 
     // 检查人数
-    if (room.getPlayerCount() >= room.maxPlayers) {
+    if (room.playerCount >= room.maxPlayers) {
       return false;
     }
 
@@ -145,7 +145,7 @@ export class RoomManagerService {
     await room.onJoin(client, options);
 
     // 更新房间状态
-    if (room.status === 'waiting' && room.getPlayerCount() >= 2) {
+    if (room.status === 'waiting' && room.playerCount >= 2) {
       room.status = 'active';
     }
 
@@ -177,11 +177,11 @@ export class RoomManagerService {
     await this.notifyUserLeftRoom(client, room.roomId, reason);
 
     // 检查是否需要销毁房间
-    if (room.getPlayerCount() === 0 && room.autoDispose) {
+    if (room.playerCount === 0 && room.autoDispose) {
       await this.disposeRoom(room.roomId);
     } else {
       // 更新房间状态
-      if (room.status === 'active' && room.getPlayerCount() < 2) {
+      if (room.status === 'active' && room.playerCount < 2) {
         room.status = 'paused';
       }
     }
@@ -237,7 +237,7 @@ export class RoomManagerService {
     const roomInfo = {
       roomId: room.roomId,
       gameType: room.gameType,
-      playerCount: room.getPlayerCount(),
+      playerCount: room.playerCount,
       maxPlayers: room.maxPlayers,
       status: room.status,
       workerId: this.configService.workerId,
@@ -306,7 +306,7 @@ export class RoomManagerService {
   private async updateStats(): Promise<void> {
     let playerCount = 0;
     for (const room of this.rooms.values()) {
-      playerCount += room.getPlayerCount();
+      playerCount += room.playerCount;
     }
 
     await this.redisService.updateStats(this.rooms.size, playerCount);

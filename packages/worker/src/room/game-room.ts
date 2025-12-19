@@ -101,7 +101,7 @@ export abstract class GameRoom {
   /**
    * 获取玩家数量
    */
-  getPlayerCount(): number {
+  get playerCount(): number {
     return this.players.size;
   }
 

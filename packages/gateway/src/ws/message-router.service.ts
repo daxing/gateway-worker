@@ -10,6 +10,7 @@ import {
   AuthRequestSchema,
   CreateRoomRequestSchema,
   JoinRoomRequestSchema,
+  JoinOrCreateRequestSchema,
   Connection,
 } from '@gw/shared';
 import { ConfigService } from '../config/config.service';
@@ -141,6 +142,9 @@ export class MessageRouterService {
       case MessageId.LEAVE_ROOM_REQ:
         await this.handleLeaveRoom(connection);
         break;
+      case MessageId.JOIN_OR_CREATE_REQ:
+        await this.handleJoinOrCreate(connection, payload);
+        break;
       default:
         this.sendError(connection.id, 'UNKNOWN_MESSAGE');
     }
@@ -159,7 +163,10 @@ export class MessageRouterService {
       return;
     }
 
-    const { gameType, maxPlayers, config } = parseResult.data;
+    const { roomId: customRoomId, gameType, maxPlayers, config } = parseResult.data;
+
+    // 使用客户端指定的房间号，或自动生成
+    const roomId = customRoomId || `room_${uuid().substring(0, 8)}`;
 
     // 选择合适的Worker
     const workerId = await this.selectWorker(gameType);
@@ -171,11 +178,21 @@ export class MessageRouterService {
       return;
     }
 
-    // 生成房间ID
-    const roomId = `room_${uuid().substring(0, 8)}`;
+    // 使用 SETNX 原子操作：只有当 key 不存在时才设置成功
+    // 这样可以防止并发创建相同房间号的竞态条件
+    const setResult = await this.redisService.client.setnx(
+      RedisKeys.roomWorker(roomId),
+      workerId,
+    );
 
-    // 注册房间映射
-    await this.redisService.client.set(RedisKeys.roomWorker(roomId), workerId);
+    if (setResult === 0) {
+      // key 已存在，说明房间已被创建
+      this.connectionService.send(connection.id, MessageId.CREATE_ROOM_RES, {
+        success: false,
+        error: 'ROOM_ALREADY_EXISTS',
+      });
+      return;
+    }
 
     // 转发创建请求到Worker
     const message: GatewayToWorkerMessage = {
@@ -322,6 +339,146 @@ export class MessageRouterService {
 
     // TODO: 实现更智能的负载均衡
     return workers[Math.floor(Math.random() * workers.length)];
+  }
+
+  /**
+   * 加入或创建房间（Colyseus 风格的 concurrentJoinOrCreateRoomLock）
+   * 
+   * 实现原理：
+   * 1. 使用 HINCRBY 原子递增计数器，返回值为 1 的是第一个请求（负责创建）
+   * 2. 其他请求（返回值 > 1）等待创建完成
+   * 3. 创建完成后，Worker 广播通知，所有等待者自动加入
+   * 4. 所有请求都发送到同一个 Worker，由 Worker 统一处理
+   */
+  private async handleJoinOrCreate(connection: Connection, payload: unknown): Promise<void> {
+    const parseResult = JoinOrCreateRequestSchema.safeParse(payload);
+    if (!parseResult.success) {
+      this.connectionService.send(connection.id, MessageId.JOIN_OR_CREATE_RES, {
+        success: false,
+        error: 'INVALID_PAYLOAD',
+      });
+      return;
+    }
+
+    const { roomId, gameType, maxPlayers, config, waitTimeout = 5000 } = parseResult.data;
+
+    // 检查房间是否已经存在
+    const existingWorkerId = await this.redisService.client.get(RedisKeys.roomWorker(roomId));
+    if (existingWorkerId) {
+      // 房间已存在，直接加入
+      await this.forwardJoinRequest(connection, roomId, existingWorkerId, true);
+      return;
+    }
+
+    // 原子递增并发计数器，同时设置过期时间
+    const lockKey = RedisKeys.roomCreatingLock(roomId);
+    const lockTimeout = Math.ceil((waitTimeout + 5000) / 1000); // 转换为秒
+
+    // 使用 Lua 脚本实现原子的 HINCRBY + EXPIRE
+    const script = `
+      local count = redis.call('HINCRBY', KEYS[1], 'count', 1)
+      if count == 1 then
+        redis.call('EXPIRE', KEYS[1], ARGV[1])
+      end
+      return count
+    `;
+    
+    const requestCount = await this.redisService.client.eval(
+      script,
+      1,
+      lockKey,
+      lockTimeout,
+    ) as number;
+
+    this.logger.debug(`[JoinOrCreate] ${connection.id} for room ${roomId}, requestCount=${requestCount}`);
+
+    // 选择 Worker（所有请求都发送到同一个 Worker）
+    let workerId: string | null = null;
+    
+    if (requestCount === 1) {
+      // 第一个请求，选择 Worker 并记录
+      workerId = await this.selectWorker(gameType);
+      if (!workerId) {
+        // 清理锁
+        await this.redisService.client.del(lockKey);
+        this.connectionService.send(connection.id, MessageId.JOIN_OR_CREATE_RES, {
+          success: false,
+          error: 'NO_WORKER_AVAILABLE',
+        });
+        return;
+      }
+      await this.redisService.client.hset(lockKey, 'workerId', workerId);
+      
+      // 预先设置房间到 Worker 的映射
+      await this.redisService.client.set(RedisKeys.roomWorker(roomId), workerId);
+    } else {
+      // 等待 workerId 被设置（第一个请求可能还没选好）
+      // 最多等待 500ms，每 5ms 检查一次
+      for (let i = 0; i < 100; i++) {
+        workerId = await this.redisService.client.hget(lockKey, 'workerId');
+        if (workerId) break;
+        await new Promise(r => setTimeout(r, 5));
+      }
+      
+      if (!workerId) {
+        this.connectionService.send(connection.id, MessageId.JOIN_OR_CREATE_RES, {
+          success: false,
+          error: 'WORKER_SELECTION_TIMEOUT',
+        });
+        return;
+      }
+    }
+
+    // 所有请求都转发到 Worker，由 Worker 统一处理
+    // Worker 会：
+    // - 对 requestCount=1 的请求：创建房间并加入
+    // - 对 requestCount>1 的请求：等待房间创建完成后加入
+    const message: GatewayToWorkerMessage = {
+      type: 'client-message',
+      requestId: uuid(),
+      gatewayId: this.configService.gatewayId,
+      connectionId: connection.id,
+      userId: connection.userId,
+      roomId,
+      msgId: MessageId.JOIN_OR_CREATE_REQ,
+      payload: {
+        roomId,
+        gameType,
+        maxPlayers,
+        config,
+        requestCount,
+        waitTimeout,
+      },
+      timestamp: Date.now(),
+    };
+
+    await this.redisService.publish(RedisChannels.rpcWorker(workerId), message);
+  }
+
+  /**
+   * 转发加入请求（用于房间已存在时的 joinOrCreate）
+   */
+  private async forwardJoinRequest(
+    connection: Connection,
+    roomId: string,
+    workerId: string,
+    isJoinOrCreate: boolean,
+  ): Promise<void> {
+    const msgId = isJoinOrCreate ? MessageId.JOIN_OR_CREATE_REQ : MessageId.JOIN_ROOM_REQ;
+    
+    const message: GatewayToWorkerMessage = {
+      type: 'client-message',
+      requestId: uuid(),
+      gatewayId: this.configService.gatewayId,
+      connectionId: connection.id,
+      userId: connection.userId,
+      roomId,
+      msgId,
+      payload: { roomId, requestCount: 0 }, // requestCount=0 表示房间已存在，直接加入
+      timestamp: Date.now(),
+    };
+
+    await this.redisService.publish(RedisChannels.rpcWorker(workerId), message);
   }
 
   /**

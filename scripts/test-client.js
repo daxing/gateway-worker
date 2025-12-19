@@ -7,6 +7,7 @@ const WebSocket = require('ws');
 
 const WS_URL = process.env.WS_URL || 'ws://localhost:18080/ws';
 const TOKEN = process.env.TOKEN || 'user_test123';
+const ROOM_ID = process.env.ROOM_ID || 'test-room-001'; // 指定房间号
 
 // 消息 ID
 const MessageId = {
@@ -48,7 +49,7 @@ async function main() {
     
     // Test 2: Create Room
     console.log('\n=== Test 2: Create Room ===');
-    send(ws, MessageId.CREATE_ROOM_REQ, { gameType: 'echo', maxPlayers: 10, config: {} });
+    send(ws, MessageId.CREATE_ROOM_REQ, { roomId: ROOM_ID, gameType: 'echo', maxPlayers: 10, config: {} });
     await sleep(1000);  // 等待更久让房间创建完成
     
     // Test 3: Chat

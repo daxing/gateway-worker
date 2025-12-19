@@ -32,6 +32,9 @@ export const RedisKeys = {
 
   // 按游戏类型的房间列表
   roomsByType: (gameType: string) => `gf:rooms:${gameType}`,
+
+  // joinOrCreate 锁（记录正在创建房间的请求数）
+  roomCreatingLock: (roomId: string) => `gf:room:${roomId}:creating`,
 } as const;
 
 /**
@@ -49,4 +52,7 @@ export const RedisChannels = {
 
   // Admin -> Worker 管理通道
   adminWorker: (workerId: string) => `gf:admin:worker:${workerId}`,
+
+  // 房间创建完成通知通道（用于 joinOrCreate 等待机制）
+  roomCreated: (roomId: string) => `gf:room:${roomId}:created`,
 } as const;

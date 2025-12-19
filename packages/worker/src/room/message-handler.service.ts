@@ -4,6 +4,7 @@ import {
   WorkerToGatewayMessage,
   MessageId,
   RedisChannels,
+  RedisKeys,
 } from '@gw/shared';
 import { RedisService } from '../redis/redis.service';
 import { ConfigService } from '../config/config.service';
@@ -88,6 +89,10 @@ export class MessageHandlerService implements OnModuleInit {
 
       case MessageId.JOIN_ROOM_REQ:
         await this.handleJoinRoom(msg, userId);
+        break;
+
+      case MessageId.JOIN_OR_CREATE_REQ:
+        await this.handleJoinOrCreate(msg, userId);
         break;
 
       case MessageId.LEAVE_ROOM_REQ:
@@ -194,6 +199,237 @@ export class MessageHandlerService implements OnModuleInit {
       timestamp: Date.now(),
     };
     await this.sendToGateway(msg.gatewayId, response);
+  }
+
+  /**
+   * 处理 joinOrCreate 请求（Colyseus 风格的 concurrentJoinOrCreateRoomLock）
+   * 
+   * requestCount = 0: 房间已存在，直接加入
+   * requestCount = 1: 第一个请求，负责创建房间
+   * requestCount > 1: 并发请求，等待房间创建完成后加入
+   */
+  private async handleJoinOrCreate(msg: GatewayToWorkerMessage, userId: string): Promise<void> {
+    const { roomId, gameType, maxPlayers = 10, config = {}, requestCount = 0, waitTimeout = 5000 } = msg.payload as {
+      roomId: string;
+      gameType?: string;
+      maxPlayers?: number;
+      config?: Record<string, unknown>;
+      requestCount: number;
+      waitTimeout?: number;
+    };
+
+    this.logger.log(`[JoinOrCreate] userId=${userId}, roomId=${roomId}, requestCount=${requestCount}`);
+
+    const client = new ClientProxy(
+      userId,
+      msg.connectionId,
+      msg.gatewayId,
+      this.redis,
+      this.workerId,
+    );
+
+    // requestCount = 0: 房间已存在，直接加入
+    if (requestCount === 0) {
+      this.logger.log(`[JoinOrCreate] requestCount=0, joining existing room`);
+      await this.joinExistingRoom(msg, client, roomId, config);
+      return;
+    }
+
+    // requestCount = 1: 第一个请求，创建房间
+    if (requestCount === 1) {
+      this.logger.log(`[JoinOrCreate] requestCount=1, creating room`);
+      await this.createAndJoinRoom(msg, client, roomId, gameType!, maxPlayers, config);
+      return;
+    }
+
+    // requestCount > 1: 等待房间创建完成后加入
+    this.logger.log(`[JoinOrCreate] requestCount=${requestCount}, waiting for room`);
+    await this.waitAndJoinRoom(msg, client, roomId, config, waitTimeout);
+  }
+
+  /**
+   * 创建并加入房间（第一个请求）
+   */
+  private async createAndJoinRoom(
+    msg: GatewayToWorkerMessage,
+    client: ClientProxy,
+    roomId: string,
+    gameType: string,
+    maxPlayers: number,
+    config: Record<string, unknown>,
+  ): Promise<void> {
+    const room = await this.roomManager.createRoom(roomId, gameType, maxPlayers, config, client);
+
+    if (room) {
+      // 创建者加入房间
+      await this.roomManager.joinRoom(room, client, config);
+
+      // 通知等待的请求：房间创建成功（通过 Redis Pub/Sub）
+      await this.notifyRoomCreated(roomId, true);
+
+      // 清理锁
+      await this.redis.client.del(RedisKeys.roomCreatingLock(roomId));
+
+      const response: WorkerToGatewayMessage = {
+        type: 'client-response',
+        requestId: msg.requestId,
+        workerId: this.workerId,
+        connectionId: msg.connectionId,
+        msgId: MessageId.JOIN_OR_CREATE_RES,
+        payload: {
+          success: true,
+          created: true,
+          roomInfo: {
+            roomId,
+            gameType,
+            playerCount: room.playerCount,
+            maxPlayers: room.maxPlayers,
+          },
+        },
+        timestamp: Date.now(),
+      };
+      await this.sendToGateway(msg.gatewayId, response);
+    } else {
+      // 创建失败，通知等待的请求
+      await this.notifyRoomCreated(roomId, false, 'Failed to create room');
+
+      // 清理锁和映射
+      await this.redis.client.del(RedisKeys.roomCreatingLock(roomId));
+      await this.redis.client.del(RedisKeys.roomWorker(roomId));
+
+      const response: WorkerToGatewayMessage = {
+        type: 'client-response',
+        requestId: msg.requestId,
+        workerId: this.workerId,
+        connectionId: msg.connectionId,
+        msgId: MessageId.JOIN_OR_CREATE_RES,
+        payload: { success: false, error: 'Failed to create room' },
+        timestamp: Date.now(),
+      };
+      await this.sendToGateway(msg.gatewayId, response);
+    }
+  }
+
+  /**
+   * 等待房间创建完成后加入（并发请求）
+   */
+  private async waitAndJoinRoom(
+    msg: GatewayToWorkerMessage,
+    client: ClientProxy,
+    roomId: string,
+    config: Record<string, unknown>,
+    waitTimeout: number,
+  ): Promise<void> {
+    const channel = RedisChannels.roomCreated(roomId);
+    const startTime = Date.now();
+
+    // 轮询等待房间创建完成
+    while (Date.now() - startTime < waitTimeout) {
+      const room = this.roomManager.getRoom(roomId);
+      if (room) {
+        // 房间已创建，加入
+        const success = await this.roomManager.joinRoom(room, client, config);
+
+        const response: WorkerToGatewayMessage = {
+          type: 'client-response',
+          requestId: msg.requestId,
+          workerId: this.workerId,
+          connectionId: msg.connectionId,
+          msgId: MessageId.JOIN_OR_CREATE_RES,
+          payload: success
+            ? {
+                success: true,
+                created: false,
+                roomInfo: {
+                  roomId,
+                  gameType: room.gameType,
+                  playerCount: room.playerCount,
+                  maxPlayers: room.maxPlayers,
+                },
+              }
+            : { success: false, error: 'Failed to join room' },
+          timestamp: Date.now(),
+        };
+        await this.sendToGateway(msg.gatewayId, response);
+        return;
+      }
+
+      // 等待 20ms 后重试
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+
+    // 超时
+    const response: WorkerToGatewayMessage = {
+      type: 'client-response',
+      requestId: msg.requestId,
+      workerId: this.workerId,
+      connectionId: msg.connectionId,
+      msgId: MessageId.JOIN_OR_CREATE_RES,
+      payload: { success: false, error: 'WAIT_TIMEOUT' },
+      timestamp: Date.now(),
+    };
+    await this.sendToGateway(msg.gatewayId, response);
+  }
+
+  /**
+   * 加入已存在的房间
+   */
+  private async joinExistingRoom(
+    msg: GatewayToWorkerMessage,
+    client: ClientProxy,
+    roomId: string,
+    config: Record<string, unknown>,
+  ): Promise<void> {
+    const room = this.roomManager.getRoom(roomId);
+    if (!room) {
+      const response: WorkerToGatewayMessage = {
+        type: 'client-response',
+        requestId: msg.requestId,
+        workerId: this.workerId,
+        connectionId: msg.connectionId,
+        msgId: MessageId.JOIN_OR_CREATE_RES,
+        payload: { success: false, error: 'Room not found' },
+        timestamp: Date.now(),
+      };
+      await this.sendToGateway(msg.gatewayId, response);
+      return;
+    }
+
+    const success = await this.roomManager.joinRoom(room, client, config);
+
+    const response: WorkerToGatewayMessage = {
+      type: 'client-response',
+      requestId: msg.requestId,
+      workerId: this.workerId,
+      connectionId: msg.connectionId,
+      msgId: MessageId.JOIN_OR_CREATE_RES,
+      payload: success
+        ? {
+            success: true,
+            created: false,
+            roomInfo: {
+              roomId,
+              gameType: room.gameType,
+              playerCount: room.playerCount,
+              maxPlayers: room.maxPlayers,
+            },
+          }
+        : { success: false, error: 'Failed to join room' },
+      timestamp: Date.now(),
+    };
+    await this.sendToGateway(msg.gatewayId, response);
+  }
+
+  /**
+   * 通知等待的 joinOrCreate 请求
+   */
+  private async notifyRoomCreated(
+    roomId: string,
+    success: boolean,
+    error?: string,
+  ): Promise<void> {
+    const channel = RedisChannels.roomCreated(roomId);
+    await this.redis.publish(channel, { success, error });
   }
 
   private async handleLeaveRoom(

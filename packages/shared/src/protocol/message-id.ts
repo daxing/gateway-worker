@@ -18,6 +18,8 @@ export enum MessageId {
   LEAVE_ROOM_RES = 2006,
   ROOM_LIST_REQ = 2007,
   ROOM_LIST_RES = 2008,
+  JOIN_OR_CREATE_REQ = 2009,
+  JOIN_OR_CREATE_RES = 2010,
 
   // ============ 游戏逻辑 3000-3999 ============
   PLAYER_ACTION = 3001,
