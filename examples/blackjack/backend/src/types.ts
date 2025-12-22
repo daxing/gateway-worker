@@ -60,6 +60,8 @@ export interface BlackjackGameState {
   currentPlayerIndex: number;
   minBet: number;
   maxBet: number;
+  phaseTimeLeft?: number; // 当前阶段剩余时间（秒）
+  phaseStartTime?: number; // 阶段开始时间戳（毫秒）
 }
 
 export type SettlementResult = 'win' | 'lose' | 'push' | 'blackjack';

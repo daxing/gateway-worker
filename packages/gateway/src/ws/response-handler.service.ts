@@ -136,11 +136,18 @@ export class ResponseHandlerService implements OnModuleInit {
     if (oldSession) {
       const [oldGatewayId, oldConnectionId] = oldSession;
 
-      if (oldGatewayId === this.configService.gatewayId) {
+      // 检查是否是同一个连接的重复认证
+      if (oldConnectionId === connectionId && oldGatewayId === this.configService.gatewayId) {
+        this.logger.warn(`Same connection re-authenticated: ${connectionId}, userId: ${userId}, skipping duplicate response`);
+        // 注意：虽然跳过响应，但仍需确保连接状态已设置
+        // 后面会统一设置连接状态，所以这里不return
+      } else if (oldGatewayId === this.configService.gatewayId) {
         // 旧连接在本Gateway，直接踢
+        this.logger.log(`Kicking old connection: ${oldConnectionId} for user: ${userId}`);
         this.kickLocalConnection(oldConnectionId, 'duplicate-login');
       } else {
         // 旧连接在其他Gateway，发消息踢
+        this.logger.log(`Kicking remote connection: ${oldConnectionId} on ${oldGatewayId} for user: ${userId}`);
         const kickMessage: WorkerToGatewayMessage = {
           type: 'kick-connection',
           workerId: 'gateway',
@@ -152,18 +159,24 @@ export class ResponseHandlerService implements OnModuleInit {
       }
     }
 
-    // 更新连接状态
+    // 检查是否是重复认证（用于判断是否需要发送响应）
+    const isDuplicateAuth = oldSession && 
+      oldSession[1] === connectionId && 
+      oldSession[0] === this.configService.gatewayId;
+
+    // 更新连接状态（即使是重复认证也要确保状态正确）
     this.connectionService.setUserId(connectionId, userId);
     this.connectionService.updateStatus(connectionId, 'identified');
 
-    // 响应客户端
-    this.connectionService.send(connectionId, MessageId.AUTH_RES, {
-      success: true,
-      userId,
-      serverTime: Date.now(),
-    });
-
-    this.logger.log(`User authenticated: ${userId}, connection: ${connectionId}`);
+    // 只有非重复认证时才发送响应
+    if (!isDuplicateAuth) {
+      this.connectionService.send(connectionId, MessageId.AUTH_RES, {
+        success: true,
+        userId,
+        serverTime: Date.now(),
+      });
+      this.logger.log(`User authenticated: ${userId}, connection: ${connectionId}`);
+    }
   }
 
   /**

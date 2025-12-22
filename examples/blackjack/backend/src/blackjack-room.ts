@@ -41,6 +41,10 @@ export class BlackjackRoom extends GameRoom {
   // Timers
   private phaseTimer: NodeJS.Timeout | null = null;
   private turnTimer: NodeJS.Timeout | null = null;
+  
+  // Timer tracking
+  private phaseStartTime: number = 0;
+  private phaseDuration: number = 0;
 
   async onCreate(options: Record<string, unknown>): Promise<void> {
     console.log(`[BlackjackRoom] Room ${this.roomId} created`);
@@ -53,7 +57,15 @@ export class BlackjackRoom extends GameRoom {
   }
 
   async onJoin(client: ClientProxy, options: Record<string, unknown>): Promise<void> {
-    const nickname = (options.nickname as string) || `Player_${client.userId.slice(-4)}`;
+    // 从 options.nickname 获取昵称，如果没有则从 userId 中提取（去掉 player_ 前缀）
+    let nickname = options.nickname as string;
+    if (!nickname) {
+      // 如果 userId 是 player_xxx 格式，提取 xxx 部分作为昵称
+      nickname = client.userId.startsWith('player_') 
+        ? client.userId.substring(7) 
+        : client.userId.slice(-8);
+    }
+    
     const seatIndex = this.gamePlayers.size;
     
     const player: BlackjackPlayer = {
@@ -68,14 +80,19 @@ export class BlackjackRoom extends GameRoom {
     this.gamePlayers.set(client.userId, player);
     console.log(`[BlackjackRoom] ${nickname} joined room ${this.roomId}`);
     
+    // 先发送当前状态给新加入的玩家
     await client.send(BlackjackMessageId.STATE, this.getClientState());
     
+    // 然后广播给其他玩家（排除新加入的玩家）
     await this.broadcast(MessageId.PLAYER_JOINED, {
       userId: client.userId,
       nickname,
       seatIndex,
       chips: this.initialChips,
     }, client.userId);
+    
+    // 广播更新后的完整游戏状态给所有玩家（包括新玩家）
+    await this.broadcast(BlackjackMessageId.STATE, this.getClientState());
     
     if (this.gamePlayers.size >= this.minPlayers && this.phase === 'waiting') {
       this.startBettingCountdown();
@@ -132,10 +149,26 @@ export class BlackjackRoom extends GameRoom {
 
   private startBettingCountdown(): void {
     this.phase = 'betting';
+    this.phaseStartTime = Date.now();
+    this.phaseDuration = this.maxWaitTime;
     this.broadcast(BlackjackMessageId.STATE, this.getClientState());
-    
+
     this.phaseTimer = setTimeout(async () => {
-      await this.startDealing();
+      // 判断是否有玩家下注
+      const hasBet = Array.from(this.gamePlayers.values()).some(p => p.hands.length > 0 && p.hands[0].bet > 0);
+      if (hasBet) {
+        await this.startDealing();
+      } else {
+        // 没人下注，回到waiting阶段
+        this.phase = 'waiting';
+        this.phaseStartTime = Date.now();
+        this.phaseDuration = 0;
+        // 清空所有玩家手牌
+        for (const p of this.gamePlayers.values()) {
+          p.hands = [];
+        }
+        await this.broadcast(BlackjackMessageId.STATE, this.getClientState());
+      }
     }, this.maxWaitTime);
   }
 
@@ -146,6 +179,12 @@ export class BlackjackRoom extends GameRoom {
   ): Promise<void> {
     if (this.phase !== 'betting') {
       await client.send(BlackjackMessageId.BET_RES, { success: false, error: 'NOT_BETTING_PHASE' });
+      return;
+    }
+    
+    // 检查玩家是否已经下过注
+    if (player.hands.length > 0 && player.hands[0].bet > 0) {
+      await client.send(BlackjackMessageId.BET_RES, { success: false, error: 'ALREADY_BET' });
       return;
     }
     
@@ -184,6 +223,8 @@ export class BlackjackRoom extends GameRoom {
 
   private async startDealing(): Promise<void> {
     this.phase = 'dealing';
+    this.phaseStartTime = Date.now();
+    this.phaseDuration = 3000; // 发牌阶段3秒
     this.deck = this.createDeck(6);
     this.shuffleDeck();
     this.dealer = { cards: [], score: 0, isSoft: false };
@@ -218,6 +259,8 @@ export class BlackjackRoom extends GameRoom {
     });
     
     this.phase = 'playing';
+    this.phaseStartTime = Date.now();
+    this.phaseDuration = this.turnTimeout; // 玩家回合时间
     this.currentPlayerIndex = 0;
     await this.startPlayerTurn();
   }
@@ -236,6 +279,10 @@ export class BlackjackRoom extends GameRoom {
       await this.dealerTurn();
       return;
     }
+
+    // 更新当前玩家回合的时间跟踪
+    this.phaseStartTime = Date.now();
+    this.phaseDuration = this.turnTimeout;
     
     const player = playerOrder[this.currentPlayerIndex];
     const hand = player.hands[player.currentHandIndex];
@@ -244,6 +291,9 @@ export class BlackjackRoom extends GameRoom {
     if (hand.cards.length === 2 && player.chips >= hand.bet) {
       availableActions.push('double');
     }
+
+    // 广播状态更新（包含新的时间信息）
+    await this.broadcast(BlackjackMessageId.STATE, this.getClientState());
     
     await this.broadcast(BlackjackMessageId.TURN, {
       userId: player.userId,
@@ -325,6 +375,11 @@ export class BlackjackRoom extends GameRoom {
 
   private async dealerTurn(): Promise<void> {
     this.phase = 'dealer-turn';
+    this.phaseStartTime = Date.now();
+    this.phaseDuration = 5000; // 庄家回合预估5秒
+    
+    // 广播状态更新
+    await this.broadcast(BlackjackMessageId.STATE, this.getClientState());
     
     this.dealer.cards[1].hidden = false;
     this.updateDealerScore();
@@ -524,6 +579,10 @@ export class BlackjackRoom extends GameRoom {
   }
 
   private getClientState(): BlackjackGameState {
+    const now = Date.now();
+    const elapsed = now - this.phaseStartTime;
+    const timeLeft = Math.max(0, Math.ceil((this.phaseDuration - elapsed) / 1000));
+    
     return {
       phase: this.phase,
       players: Array.from(this.gamePlayers.values()),
@@ -534,6 +593,8 @@ export class BlackjackRoom extends GameRoom {
       currentPlayerIndex: this.currentPlayerIndex,
       minBet: this.minBet,
       maxBet: this.maxBet,
+      phaseTimeLeft: timeLeft,
+      phaseStartTime: this.phaseStartTime,
     };
   }
 

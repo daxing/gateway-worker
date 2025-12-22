@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>WebSocket Test</title>
+    <style>
+        body { font-family: monospace; padding: 20px; }
+        #log { border: 1px solid #ccc; padding: 10px; height: 400px; overflow-y: scroll; }
+        .error { color: red; }
+        .success { color: green; }
+        .info { color: blue; }
+    </style>
+</head>
+<body>
+    <h1>WebSocket Connection Test</h1>
+    <p>Testing connection to: <strong id="wsUrl"></strong></p>
+    <button onclick="testConnection()">Test Connection</button>
+    <button onclick="clearLog()">Clear Log</button>
+    <div id="log"></div>
+
+    <script>
+        const wsUrl = 'ws://localhost:27100/ws';
+        document.getElementById('wsUrl').textContent = wsUrl;
+
+        function log(message, type = 'info') {
+            const logDiv = document.getElementById('log');
+            const time = new Date().toLocaleTimeString();
+            logDiv.innerHTML += `<div class="${type}">[${time}] ${message}</div>`;
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        function clearLog() {
+            document.getElementById('log').innerHTML = '';
+        }
+
+        function testConnection() {
+            log('Attempting to connect to ' + wsUrl, 'info');
+            
+            const ws = new WebSocket(wsUrl);
+            
+            ws.onopen = function() {
+                log('✅ WebSocket connection opened successfully!', 'success');
+                
+                // Send auth request (use player_ prefix as required by backend)
+                const authMsg = {
+                    msgId: 1001,
+                    payload: { token: 'player_test_' + Date.now() },
+                    seq: 1
+                };
+                log('Sending auth request: ' + JSON.stringify(authMsg), 'info');
+                ws.send(JSON.stringify(authMsg));
+            };
+            
+            ws.onmessage = function(event) {
+                log('📩 Received: ' + event.data, 'success');
+            };
+            
+            ws.onerror = function(error) {
+                log('❌ WebSocket error: ' + JSON.stringify(error), 'error');
+                console.error('WebSocket error:', error);
+            };
+            
+            ws.onclose = function(event) {
+                log(`🔌 WebSocket closed: code=${event.code}, reason=${event.reason}`, 'info');
+            };
+        }
+
+        // Auto test on load
+        window.onload = function() {
+            log('Page loaded, ready to test', 'info');
+            setTimeout(testConnection, 1000);
+        };
+    </script>
+</body>
+</html>

@@ -9,7 +9,7 @@ redis.call("HMSET", KEYS[1],
     "gatewayId", ARGV[1],
     "connectionId", ARGV[2],
     "connectedAt", ARGV[3])
-redis.call("EXPIRE", KEYS[1], 86400)
+redis.call("EXPIRE", KEYS[1], 7200)
 if old_gateway then
     return {old_gateway, old_conn}
 end

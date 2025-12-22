@@ -218,4 +218,11 @@ export class WsGateway implements OnModuleInit, OnModuleDestroy {
       }
     }, this.configService.heartbeatInterval);
   }
+
+  /**
+   * 获取所有连接（用于调试）
+   */
+  getAllConnections() {
+    return this.connectionService.getAllConnections();
+  }
 }

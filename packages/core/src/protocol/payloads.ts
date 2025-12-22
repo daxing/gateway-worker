@@ -7,7 +7,7 @@ export const AuthRequestSchema = z.object({
   token: z.string(),
   deviceId: z.string().optional(),
   platform: z.string().optional(),
-  clientInfo: z.record(z.unknown()).optional(),
+  clientInfo: z.record(z.string(), z.unknown()).optional(),
 });
 export type AuthRequest = z.infer<typeof AuthRequestSchema>;
 
@@ -29,7 +29,7 @@ export const CreateRoomRequestSchema = z.object({
   roomId: z.string().optional(), // 可选：客户端指定房间号
   gameType: z.string(),
   maxPlayers: z.number().optional().default(4),
-  config: z.record(z.unknown()).optional(),
+  config: z.record(z.string(), z.unknown()).optional(),
 });
 export type CreateRoomRequest = z.infer<typeof CreateRoomRequestSchema>;
 
@@ -93,7 +93,7 @@ export const JoinOrCreateRequestSchema = z.object({
   roomId: z.string(), // 房间号（必须指定，用于识别同一房间）
   gameType: z.string(),
   maxPlayers: z.number().optional().default(4),
-  config: z.record(z.unknown()).optional(),
+  config: z.record(z.string(), z.unknown()).optional(),
   password: z.string().optional(),
   waitTimeout: z.number().optional().default(5000), // 等待超时时间（毫秒）
 });

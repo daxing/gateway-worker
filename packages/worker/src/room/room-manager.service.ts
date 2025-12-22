@@ -1,4 +1,4 @@
-import { Injectable, Logger, Type } from '@nestjs/common';
+import { Injectable, Logger, Type, OnModuleInit } from '@nestjs/common';
 import {
   RedisKeys,
   RedisChannels,
@@ -16,7 +16,7 @@ import { ClientProxy } from './client-proxy';
  * 房间管理器
  */
 @Injectable()
-export class RoomManagerService {
+export class RoomManagerService implements OnModuleInit {
   private readonly logger = new Logger(RoomManagerService.name);
 
   private rooms = new Map<string, GameRoom>();
@@ -26,6 +26,23 @@ export class RoomManagerService {
     private readonly configService: ConfigService,
     private readonly redisService: RedisService,
   ) {}
+
+  /**
+   * 模块初始化，清理孤儿房间数据
+   */
+  async onModuleInit(): Promise<void> {
+    this.logger.log('Initializing room manager and cleaning orphan rooms...');
+    await this.cleanOrphanRooms();
+    
+    // 启动定期清理任务（每5分钟执行一次）
+    setInterval(async () => {
+      try {
+        await this.cleanOrphanRooms();
+      } catch (error) {
+        this.logger.error('Failed to clean orphan rooms:', error);
+      }
+    }, 5 * 60 * 1000); // 5分钟
+  }
 
   /**
    * 注册房间类型
@@ -407,6 +424,80 @@ export class RoomManagerService {
 
   /**
    * 移除房间（不通知玩家，用于迁移清理）
+   */
+  removeRoomSilently(roomId: string): void {
+    this.rooms.delete(roomId);
+  }
+
+  /**
+   * 清理孤儿房间数据
+   * 检查Redis中的房间数据，如果对应的Worker不是当前Worker或房间实例不存在，则清理
+   */
+  private async cleanOrphanRooms(): Promise<void> {
+    try {
+      // 获取所有房间键
+      const roomKeys = await this.redisService.client.keys('gw:room:*:worker');
+      const orphanRooms: string[] = [];
+
+      for (const roomWorkerKey of roomKeys) {
+        const roomId = roomWorkerKey.split(':')[2]; // 从 "gw:room:xxx:worker" 提取房间ID
+        const assignedWorkerId = await this.redisService.client.get(roomWorkerKey);
+
+        // 检查是否是当前Worker负责的房间
+        if (assignedWorkerId === this.configService.workerId) {
+          // 检查本地是否有房间实例
+          if (!this.rooms.has(roomId)) {
+            orphanRooms.push(roomId);
+          }
+        }
+      }
+
+      // 清理孤儿房间
+      if (orphanRooms.length > 0) {
+        this.logger.warn(`Found ${orphanRooms.length} orphan rooms, cleaning up: ${orphanRooms.join(', ')}`);
+        
+        for (const roomId of orphanRooms) {
+          await this.cleanRoomData(roomId);
+        }
+
+        this.logger.log(`Cleaned up ${orphanRooms.length} orphan rooms`);
+      }
+    } catch (error) {
+      this.logger.error('Error during orphan room cleanup:', error);
+    }
+  }
+
+  /**
+   * 清理指定房间的所有Redis数据
+   */
+  async cleanRoomData(roomId: string): Promise<void> {
+    try {
+      const keys = [
+        RedisKeys.roomWorker(roomId),
+        RedisKeys.roomMembers(roomId),
+        RedisKeys.roomState(roomId),
+      ];
+
+      // 获取房间成员，清理用户房间映射
+      try {
+        const members = await this.redisService.client.hgetall(RedisKeys.roomMembers(roomId));
+        for (const userId of Object.keys(members)) {
+          await this.redisService.client.del(RedisKeys.userRoom(userId));
+        }
+      } catch (error) {
+        // 忽略成员清理错误
+      }
+
+      // 删除房间相关键
+      await this.redisService.client.del(...keys);
+      
+      this.logger.log(`Cleaned room data for ${roomId}`);
+    } catch (error) {
+      this.logger.error(`Failed to clean room data for ${roomId}:`, error);
+    }
+  }
+
+  /**
    */
   removeRoom(roomId: string): void {
     this.rooms.delete(roomId);

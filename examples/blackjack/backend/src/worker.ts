@@ -76,8 +76,8 @@ async function main() {
     
     // Admin API
     admin: {
-      port: parseInt(process.env.WORKER_ADMIN_PORT || '18082'),
-      enabled: true,
+      port: parseInt(process.env.GW_WORKER_ADMIN_PORT || '18082'),
+      enabled: (process.env.ADMIN_ENABLED || 'true') === 'true',
     },
   });
 

@@ -139,7 +139,16 @@ export class MessageHandlerService implements OnModuleInit {
         break;
 
       default:
-        this.logger.warn(`Unhandled msgId: ${msg.msgId}`);
+        // 检查是否为游戏相关消息 (msgId >= 3000)
+        if (msg.msgId >= MessageId.USER_MESSAGE_START) {
+          if (roomId) {
+            await this.handleRoomMessage(msg, userId, roomId);
+          } else {
+            this.logger.warn(`Game message ${msg.msgId} received without roomId`);
+          }
+        } else {
+          this.logger.warn(`Unhandled msgId: ${msg.msgId}`);
+        }
     }
   }
 
@@ -416,6 +425,10 @@ export class MessageHandlerService implements OnModuleInit {
   ): Promise<void> {
     const room = this.roomManager.getRoom(roomId);
     if (!room) {
+      // 房间不存在，可能是孤儿数据，触发清理
+      this.logger.warn(`Room ${roomId} not found locally, cleaning up orphan data`);
+      await this.roomManager.cleanRoomData(roomId);
+      
       const response: WorkerToGatewayMessage = {
         type: 'client-response',
         requestId: msg.requestId,

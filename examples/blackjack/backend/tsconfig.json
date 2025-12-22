@@ -9,7 +9,14 @@
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
-    "forceConsistentCasingInFileNames": true
+    "forceConsistentCasingInFileNames": true,
+    "baseUrl": ".",
+    "paths": {
+      "@gw/core": ["../../../packages/core/src"],
+      "@gw/gateway": ["../../../packages/gateway/src"],
+      "@gw/worker": ["../../../packages/worker/src"],
+      "@gw/client": ["../../../packages/client/src"]
+    }
   },
   "include": ["src/**/*"],
   "exclude": ["node_modules", "dist"]

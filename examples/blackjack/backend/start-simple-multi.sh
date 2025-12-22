@@ -188,7 +188,9 @@ echo "查看Worker状态:    curl http://localhost:$WORKER_ADMIN_PORT/admin/stat
 echo "停止所有: pkill -f 'gateway.ts|worker.ts'"
 echo "查看进程: ps aux | grep -E 'gateway.ts|worker.ts'"
 echo "运行测试: npx ts-node multi-gateway-test.ts"
-echo "查看日志: tail -f /tmp/gateway-*.log (如果启用日志记录)"
+echo ""
+echo "💡 启动管理后台:"
+echo "cd ../../../packages/admin-dashboard && pnpm dev"
 
 # 保存PID到文件
 echo "$GATEWAY1_PID" > .gateway1.pid
