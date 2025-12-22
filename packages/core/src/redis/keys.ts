@@ -18,6 +18,12 @@ export const RedisKeys = {
   // 按游戏类型的Worker列表
   workersByType: (gameType: string) => `gf:workers:${gameType}`,
 
+  // Gateway注册信息
+  gateway: (gatewayId: string) => `gf:gateway:${gatewayId}`,
+
+  // 所有Gateway列表
+  gatewaysAll: () => `gf:gateways:all`,
+
   // 房间到Worker的映射
   roomWorker: (roomId: string) => `gf:room:${roomId}:worker`,
 

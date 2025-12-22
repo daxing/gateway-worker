@@ -1,7 +1,7 @@
 import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
 import Redis from 'ioredis';
 import { ConfigService } from '../config/config.service';
-import { RedisChannels } from '@gw/core';
+import { RedisChannels, RedisKeys } from '@gw/core';
 
 @Injectable()
 export class RedisService implements OnModuleInit, OnModuleDestroy {
@@ -42,9 +42,15 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
     // 订阅通道
     await this.subscribeToChannels();
+    
+    // 注册Gateway
+    await this.registerGateway();
   }
 
   async onModuleDestroy() {
+    // 注销Gateway
+    await this.unregisterGateway();
+    
     await this.client.quit();
     await this.subscriber.quit();
   }
@@ -81,5 +87,43 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     args: (string | number)[],
   ): Promise<unknown> {
     return this.client.eval(script, keys.length, ...keys, ...args);
+  }
+
+  /**
+   * 注册Gateway到Redis
+   */
+  private async registerGateway(): Promise<void> {
+    const gatewayId = this.configService.gatewayId;
+
+    // 注册Gateway信息
+    await this.client.hset(RedisKeys.gateway(gatewayId), {
+      gatewayId,
+      status: 'online',
+      connectionCount: 0,
+      lastHeartbeat: Date.now(),
+      startedAt: Date.now(),
+      wsPort: this.configService.port,
+      adminPort: this.configService.adminPort,
+    });
+
+    // 添加到Gateway列表
+    await this.client.sadd(RedisKeys.gatewaysAll(), gatewayId);
+
+    this.logger.log(`Gateway registered: ${gatewayId}`);
+  }
+
+  /**
+   * 注销Gateway
+   */
+  private async unregisterGateway(): Promise<void> {
+    const gatewayId = this.configService.gatewayId;
+
+    // 从Gateway列表中移除
+    await this.client.srem(RedisKeys.gatewaysAll(), gatewayId);
+
+    // 删除Gateway信息
+    await this.client.del(RedisKeys.gateway(gatewayId));
+
+    this.logger.log(`Gateway unregistered: ${gatewayId}`);
   }
 }

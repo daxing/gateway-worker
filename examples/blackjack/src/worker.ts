@@ -49,13 +49,13 @@ async function customAuth(token: string): Promise<AuthResult> {
 async function main() {
   const worker = await createWorker({
     // Worker ID - can be specified or auto-generated
-    id: process.env.WORKER_ID,
+    id: process.env.GW_WORKER_ID,
     
     // Redis configuration
     redis: process.env.REDIS_URL || {
-      host: process.env.REDIS_HOST || 'localhost',
-      port: parseInt(process.env.REDIS_PORT || '6379'),
-      password: process.env.REDIS_PASSWORD,
+      host: process.env.GW_REDIS_HOST || 'localhost',
+      port: parseInt(process.env.GW_REDIS_PORT || '6379'),
+      password: process.env.GW_REDIS_PASSWORD,
     },
     
     // Custom authentication handler

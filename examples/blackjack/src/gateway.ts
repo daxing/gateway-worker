@@ -15,30 +15,30 @@ async function main() {
     
     // Redis configuration - can be URL string or object
     redis: process.env.REDIS_URL || {
-      host: process.env.REDIS_HOST || 'localhost',
-      port: parseInt(process.env.REDIS_PORT || '6379'),
-      password: process.env.REDIS_PASSWORD,
+      host: process.env.GW_REDIS_HOST || 'localhost',
+      port: parseInt(process.env.GW_REDIS_PORT || '6379'),
+      password: process.env.GW_REDIS_PASSWORD,
     },
     
     // WebSocket configuration
     ws: {
-      port: parseInt(process.env.WS_PORT || '18080'),
-      maxConnections: parseInt(process.env.MAX_CONNECTIONS || '1000'),
-      heartbeatInterval: parseInt(process.env.HEARTBEAT_INTERVAL || '30000'),
-      heartbeatTimeout: parseInt(process.env.HEARTBEAT_TIMEOUT || '90000'),
+      port: parseInt(process.env.GW_GATEWAY_PORT || '27100'),
+      maxConnections: parseInt(process.env.GW_MAX_CONNECTIONS || '1000'),
+      heartbeatInterval: parseInt(process.env.GW_HEARTBEAT_INTERVAL || '30000'),
+      heartbeatTimeout: parseInt(process.env.GW_HEARTBEAT_TIMEOUT || '90000'),
     },
     
     // Rate limiting - higher limits for stress testing
     rateLimit: {
-      connections: parseInt(process.env.CONNECTION_RATE_LIMIT || '300'),  // 提高连接限制
-      messages: parseInt(process.env.MESSAGE_RATE_LIMIT || '100'),
-      burst: parseInt(process.env.MESSAGE_BURST_LIMIT || '200'),
-      global: parseInt(process.env.GLOBAL_MESSAGE_RATE_LIMIT || '100000'),
+      connections: parseInt(process.env.GW_CONNECTION_RATE_LIMIT || '300'),  // 提高连接限制
+      messages: parseInt(process.env.GW_MESSAGE_RATE_LIMIT || '100'),
+      burst: parseInt(process.env.GW_MESSAGE_BURST_LIMIT || '200'),
+      global: parseInt(process.env.GW_GLOBAL_MESSAGE_RATE_LIMIT || '100000'),
     },
     
     // Admin API
     admin: {
-      port: parseInt(process.env.ADMIN_PORT || '18081'),
+      port: parseInt(process.env.GW_GATEWAY_ADMIN_PORT || '27200'),
       enabled: (process.env.ADMIN_ENABLED || 'true') === 'true',
     },
   });

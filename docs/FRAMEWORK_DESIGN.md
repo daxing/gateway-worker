@@ -1,17 +1,26 @@
 # Gateway-Worker 分布式游戏服务器框架
 
-> 版本：v1.0.0  
-> 更新日期：2025年12月17日
+> 版本：v2.0.0  
+> 更新日期：2025年12月22日
 
-本框架是一个专为高并发、高可用性设计的分布式游戏服务器解决方案，采用 TypeScript 开发，基于 WebSocket + Redis 实现高效、安全、稳定的消息转发机制。
+本框架是一个专为高并发、高可用性设计的分布式游戏服务器解决方案，采用 TypeScript 开发，基于 WebSocket + Redis 实现高效、安全、稳定的消息转发机制。支持多Gateway实例负载均衡和横向扩展。
+
+## ✨ 新特性 (v2.0.0)
+
+- 🚀 **多Gateway支持**：支持多个Gateway实例同时运行，实现真正的负载均衡
+- ⚡ **优化的启动脚本**：改进的多服务启动脚本，支持端口冲突检测和健康检查
+- 🔧 **环境变量统一**：修复了环境变量命名不一致问题，提升配置体验
+- 📊 **负载测试工具**：提供完整的多Gateway负载测试解决方案
+- 🐛 **Bug修复**：修复WebSocket服务器创建和连接管理问题
 
 ## 设计理念
 
 - **Gateway专注连接管理**：维持客户端WebSocket连接，负责消息路由和转发，不处理业务逻辑
-- **Worker专注业务逻辑**：房间管理、游戏逻辑、状态同步
+- **Worker专注业务逻辑**：房间管理、游戏逻辑、状态同步  
 - **清晰的职责分离**：Gateway不负责鉴权，专注高效的消息桥接
 - **双通道RPC机制**：通过`gf:rpc:worker:{workerId}`和`gf:rpc:gateway:{gatewayId}`完成请求响应
 - **强大的运维能力**：支持节点管理、房间迁移、统计监控
+- **水平扩展能力**：支持多Gateway实例负载均衡
 
 ---
 
@@ -25,7 +34,8 @@
 - [6. 消息协议](#6-消息协议)
 - [7. 房间生命周期](#7-房间生命周期)
 - [8. 管理与运维](#8-管理与运维)
-- [9. 测试与部署](#9-测试与部署)
+- [9. 多Gateway部署](#9-多gateway部署)
+- [10. 测试与部署](#10-测试与部署)
 
 ---
 
@@ -47,8 +57,12 @@ pnpm install
 # 启动 Redis
 docker run -d --name gameframe-redis -p 6379:6379 redis:7-alpine
 
-# 启动服务
+# 单服务启动
 pnpm dev
+
+# 多Gateway启动 (推荐)
+cd examples/blackjack
+./start-simple-multi.sh
 ```
 
 ### 1.3 端口列表
@@ -56,9 +70,25 @@ pnpm dev
 | 服务 | 端口 | 说明 |
 |------|------|------|
 | Redis | 6379 | 数据存储与消息队列 |
-| Gateway WebSocket | 18080 | WebSocket连接网关 |
-| Gateway Admin API | 18081 | Gateway 管理接口 |
-| Worker Admin API | 18082 | Worker 管理接口 |
+| Gateway-1 WebSocket | 27100 | 主WebSocket连接网关 |
+| Gateway-1 Admin API | 27200 | Gateway-1 管理接口 |
+| Worker Admin API | 28200 | Worker 管理接口 |
+| Gateway-2 WebSocket | 27101 | 备用WebSocket连接网关 |
+| Gateway-2 Admin API | 27201 | Gateway-2 管理接口 |
+
+### 1.4 快速测试
+
+```bash
+# 负载测试多Gateway
+cd examples/blackjack
+npx ts-node multi-gateway-test.ts
+
+# 单客户端测试
+npx ts-node test-client.ts
+
+# 压力测试
+npx ts-node stress-test.ts
+```
 
 ---
 
@@ -951,9 +981,117 @@ cleanupUserState(userId, roomId):
 
 ---
 
-## 8. 管理与运维
+## 8. 多Gateway部署
 
-### 8.1 节点管理
+### 8.1 多Gateway架构优势
+
+- **负载均衡**：多个Gateway实例分担客户端连接负载
+- **高可用性**：单个Gateway故障不影响其他实例
+- **水平扩展**：根据流量增长动态添加Gateway实例
+- **地理分布**：不同地区部署Gateway降低延迟
+
+### 8.2 启动多Gateway
+
+使用提供的启动脚本快速部署多Gateway集群：
+
+```bash
+cd examples/blackjack
+./start-simple-multi.sh
+```
+
+该脚本会自动启动：
+- Gateway-1：WebSocket端口27100，Admin API端口27200
+- Gateway-2：WebSocket端口27101，Admin API端口27201  
+- Worker：Admin API端口28200
+
+### 8.3 负载均衡配置
+
+**方法1：客户端随机连接**
+```javascript
+const gateways = [
+  'ws://localhost:27100',
+  'ws://localhost:27101'
+];
+
+const url = gateways[Math.floor(Math.random() * gateways.length)];
+const ws = new WebSocket(url);
+```
+
+**方法2：Nginx负载均衡**
+```nginx
+upstream gateway_cluster {
+    server localhost:27100;
+    server localhost:27101;
+}
+
+server {
+    listen 80;
+    location /ws {
+        proxy_pass http://gateway_cluster;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
+}
+```
+
+### 8.4 健康检查
+
+监控各Gateway实例健康状态：
+
+```bash
+# 检查Gateway-1
+curl http://localhost:27200/admin/health
+
+# 检查Gateway-2  
+curl http://localhost:27201/admin/health
+
+# 检查Worker
+curl http://localhost:28200/admin/health
+```
+
+### 8.5 性能测试
+
+运行负载测试验证多Gateway性能：
+
+```bash
+cd examples/blackjack
+npx ts-node multi-gateway-test.ts
+```
+
+测试配置：
+- 总连接数：100（每个Gateway 50个）
+- 每客户端消息数：3条
+- 验证负载均衡分布
+
+### 8.6 监控指标
+
+关键指标监控：
+
+```bash
+# Gateway连接数分布
+curl http://localhost:27200/admin/status | jq '.connections.count'
+curl http://localhost:27201/admin/status | jq '.connections.count'
+
+# 总体负载均衡比例
+curl -s http://localhost:27200/admin/metrics | jq '.connections_total'
+curl -s http://localhost:27201/admin/metrics | jq '.connections_total'
+```
+
+### 8.7 故障切换
+
+Gateway实例故障时的处理：
+
+1. **检测故障**：健康检查失败
+2. **停止路由**：从负载均衡器移除故障实例
+3. **客户端重连**：断开的客户端重连到健康实例
+4. **恢复服务**：修复故障实例后重新加入集群
+
+---
+
+## 9. 管理与运维
+
+### 9.1 节点管理
 
 **Worker排空下线：**
 ```
@@ -1016,10 +1154,10 @@ migrateRoom(roomId, sourceWorker, targetWorker):
 
 **示例：获取 Gateway 状态**
 ```bash
-curl http://localhost:18081/admin/status
+curl http://localhost:27200/admin/status
 ```
 
-**Worker Admin API (端口 18082):**
+**Worker Admin API (端口 28200):**
 
 | 接口 | 方法 | 说明 |
 |------|------|------|
@@ -1047,10 +1185,10 @@ curl http://localhost:18081/admin/status
 **示例：优雅下线 Worker**
 ```bash
 # 1. 标记为 draining 状态
-curl -X POST http://localhost:18082/admin/drain
+curl -X POST http://localhost:28200/admin/drain
 
 # 2. 等待房间清空
-curl http://localhost:18082/admin/status | jq '.rooms.count'
+curl http://localhost:28200/admin/status | jq '.rooms.count'
 
 # 3. 确认房间为0后停止服务
 ```
@@ -1058,15 +1196,15 @@ curl http://localhost:18082/admin/status | jq '.rooms.count'
 **示例：迁移房间**
 ```bash
 # 1. 创建房间快照
-curl -X POST http://localhost:18082/admin/rooms/room-123/snapshot
+curl -X POST http://localhost:28200/admin/rooms/room-123/snapshot
 
 # 2. 将快照发送到目标 Worker 恢复
-curl -X POST http://localhost:18083/admin/rooms/restore \
+curl -X POST http://localhost:28201/admin/rooms/restore \
   -H "Content-Type: application/json" \
   -d '{"snapshot": {...}}'
 
 # 3. 清理源 Worker 上的房间
-curl -X POST http://localhost:18082/admin/rooms/room-123/cleanup
+curl -X POST http://localhost:28200/admin/rooms/room-123/cleanup
 ```
 
 ### 8.3 熔断与限流
@@ -1213,10 +1351,10 @@ Gateway 和 Worker 都提供了 `/metrics` 端点，返回 Prometheus 格式的�
 
 ```bash
 # 获取 Gateway 指标
-curl http://localhost:18081/metrics
+curl http://localhost:27200/metrics
 
 # 获取 Worker 指标
-curl http://localhost:18082/metrics
+curl http://localhost:28200/metrics
 ```
 
 **Gateway 指标：**
@@ -1311,7 +1449,7 @@ scrape_configs:
 
 ---
 
-## 9. 测试与部署
+## 10. 测试与部署
 
 ### 9.1 测试策略
 

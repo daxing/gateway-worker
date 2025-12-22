@@ -6,7 +6,7 @@
 import WebSocket from 'ws';
 import { MessageId } from '@gw/core';
 
-const WS_URL = process.env.WS_URL || 'ws://localhost:18080/ws';
+const WS_URL = process.env.WS_URL || 'ws://localhost:27100/ws';
 // Updated to use 'player_' prefix that our custom auth handler accepts
 const TOKEN = process.env.TOKEN || 'player_test123';
 

@@ -609,7 +609,7 @@ docker cp redis:/data/dump.rdb /backup/redis-$DATE.rdb
 
 ### 数据迁移
 
-参考 [房间迁移文档](../docs/开发指南.md#8-管理与运维)
+参考 [房间迁移文档](../docs/FRAMEWORK_DESIGN.md#8-管理与运维)
 
 ## 安全建议
 
@@ -630,7 +630,7 @@ docker cp redis:/data/dump.rdb /backup/redis-$DATE.rdb
 
 ## 更多资源
 
-- [开发指南](../docs/开发指南.md)
+- [Framework Design](../docs/FRAMEWORK_DESIGN.md)
 - [API文档](../docs/api.md)
 - [架构设计](../README.md#系统架构)
 

@@ -17,17 +17,17 @@ export class ConfigService {
   readonly maxPendingRequests: number;
 
   constructor() {
-    this.workerId = process.env.WORKER_ID || `worker-${uuid().substring(0, 8)}`;
-    this.adminPort = parseInt(process.env.WORKER_ADMIN_PORT || '18082', 10);
-    this.redisHost = process.env.REDIS_HOST || 'localhost';
-    this.redisPort = parseInt(process.env.REDIS_PORT || '6379', 10);
-    this.redisPassword = process.env.REDIS_PASSWORD;
-    this.maxRooms = parseInt(process.env.MAX_ROOMS || '500', 10);
+    this.workerId = process.env.GW_WORKER_ID || `worker-${uuid().substring(0, 8)}`;
+    this.adminPort = parseInt(process.env.GW_WORKER_ADMIN_PORT || '28200', 10);
+    this.redisHost = process.env.GW_REDIS_HOST || 'localhost';
+    this.redisPort = parseInt(process.env.GW_REDIS_PORT || '6379', 10);
+    this.redisPassword = process.env.GW_REDIS_PASSWORD;
+    this.maxRooms = parseInt(process.env.GW_MAX_ROOMS || '500', 10);
 
     // 熔断器配置
-    this.circuitFailureThreshold = parseInt(process.env.CIRCUIT_FAILURE_THRESHOLD || '10', 10);
-    this.circuitSuccessThreshold = parseInt(process.env.CIRCUIT_SUCCESS_THRESHOLD || '5', 10);
-    this.circuitOpenTimeout = parseInt(process.env.CIRCUIT_OPEN_TIMEOUT || '30000', 10);
-    this.maxPendingRequests = parseInt(process.env.MAX_PENDING_REQUESTS || '1000', 10);
+    this.circuitFailureThreshold = parseInt(process.env.GW_CIRCUIT_FAILURE_THRESHOLD || '10', 10);
+    this.circuitSuccessThreshold = parseInt(process.env.GW_CIRCUIT_SUCCESS_THRESHOLD || '5', 10);
+    this.circuitOpenTimeout = parseInt(process.env.GW_CIRCUIT_OPEN_TIMEOUT || '30000', 10);
+    this.maxPendingRequests = parseInt(process.env.GW_MAX_PENDING_REQUESTS || '1000', 10);
   }
 }

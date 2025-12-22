@@ -6,7 +6,7 @@
 import WebSocket from 'ws';
 import { MessageId } from '@gw/core';
 
-const WS_URL = process.env.WS_URL || 'ws://localhost:18080/ws';
+const WS_URL = process.env.WS_URL || 'ws://localhost:27100/ws';
 
 // 测试配置
 const CONFIG = {

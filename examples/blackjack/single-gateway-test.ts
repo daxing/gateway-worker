@@ -2,7 +2,7 @@
  * 单Gateway压力测试 - 用于多Gateway环境
  */
 
-import * as WS from 'ws';
+import WebSocket from 'ws';
 
 interface TestConfig {
   gatewayPort: number;
@@ -37,7 +37,7 @@ class SingleGatewayTest {
           const ws = await this.createConnection(`ws://localhost:${this.config.gatewayPort}`, `Client-${i + 1}`);
           connections.push(ws);
 
-          ws.on('message', (data) => {
+          ws.on('message', (data: WebSocket.Data) => {
             try {
               const message = JSON.parse(data.toString());
               if (message.type === 'pong') {
@@ -49,7 +49,7 @@ class SingleGatewayTest {
               // 忽略解析错误
             }
           });
-        } catch (error) {
+        } catch (error: any) {
           errors.push(`Client-${i + 1}: ${error.message}`);
         }
       }
@@ -126,7 +126,7 @@ class SingleGatewayTest {
         resolve(ws);
       });
 
-      ws.on('error', (error) => {
+      ws.on('error', (error: Error) => {
         clearTimeout(timeout);
         reject(error);
       });
@@ -156,7 +156,7 @@ class SingleGatewayTest {
 // 运行测试
 async function runTest() {
   const config: TestConfig = {
-    gatewayPort: 18080,      // Gateway-1
+    gatewayPort: 27100,      // 新的Gateway端口
     clientCount: 100,        // 100个客户端
     messagesPerClient: 5,    // 每个客户端5条消息
     messageIntervalMs: 20    // 20ms间隔

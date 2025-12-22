@@ -78,7 +78,7 @@ export function normalizeRedisConfig(config: RedisConfig | string): RedisConfig 
  * Default configurations
  */
 export const DEFAULT_WS_CONFIG: Required<WebSocketConfig> = {
-  port: 18080,
+  port: 27100,
   maxConnections: 10000,
   heartbeatInterval: 30000,
   heartbeatTimeout: 90000,
@@ -92,6 +92,6 @@ export const DEFAULT_RATE_LIMIT_CONFIG: Required<RateLimitConfig> = {
 };
 
 export const DEFAULT_ADMIN_CONFIG: Required<AdminConfig> = {
-  port: 18081,
+  port: 27200,
   enabled: true,
 };

@@ -416,7 +416,7 @@ class LoadTester {
 function parseArgs(): TestConfig {
   const args = process.argv.slice(2);
   const config: TestConfig = {
-    wsUrl: process.env.WS_URL || 'ws://localhost:18081/ws',
+    wsUrl: process.env.WS_URL || 'ws://localhost:27100/ws',
     scenario: 'connections',
     clients: 100,
     duration: 30,

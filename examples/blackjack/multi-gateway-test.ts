@@ -259,8 +259,8 @@ class MultiGatewayTest {
 // 执行测试
 async function runMultiGatewayTest() {
   const config: TestConfig = {
-    gateway1Port: 18080,
-    gateway2Port: 18083,
+    gateway1Port: 27100,
+    gateway2Port: 27101,
     clientsPerGateway: 50,    // 每个Gateway 50个客户端
     messagesPerClient: 3,     // 每个客户端3条消息
     messageIntervalMs: 50     // 消息间隔

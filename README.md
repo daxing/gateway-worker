@@ -10,30 +10,30 @@
 ## ✨ 核心特性
 
 - 🚀 **高性能架构** - Gateway专注连接管理，Worker专注业务逻辑，职责清晰
+- ⚡ **多Gateway支持** - 支持多实例负载均衡，水平扩展能力
 - 🔄 **双通道RPC** - 通过Redis Pub/Sub实现Gateway-Worker高效通信
 - 🎮 **Colyseus风格** - 完整的房间生命周期管理API
 - 💪 **弹性伸缩** - Gateway和Worker可独立水平扩展
 - 🛡️ **熔断保护** - 内置熔断器，防止级联故障
 - 🔧 **运维友好** - 完善的Admin API、指标监控和房间迁移
-- 🧪 **测试完备** - 单元测试、集成测试、端到端测试全覆盖
+- 🧪 **测试完备** - 单元测试、集成测试、负载测试全覆盖
 
 ## 📋 目录
 
 - [快速开始](#快速开始)
+- [多Gateway部署](#多gateway部署)
 - [系统架构](#系统架构)
-- [核心概念](#核心概念)
-- [开发指南](#开发指南)
+- [Framework Design](#framework-design)
 - [测试](#测试)
 - [部署](#部署)
 - [性能基准](#性能基准)
-- [文档](#文档)
 
 ## 🚀 快速开始
 
 ### 环境要求
 
 - **Node.js** >= 18.0.0
-- **pnpm** >= 8.0.0
+- **pnpm** >= 8.0.0  
 - **Redis** 7+
 - **Docker** (可选，用于容器化部署)
 
@@ -46,8 +46,62 @@ cd gateway-worker-lab
 
 # 安装依赖
 pnpm install
+```
 
-# 构建shared包
+### 启动服务
+
+**单实例模式：**
+```bash
+# 启动Redis
+docker run -d --name redis -p 6379:6379 redis:7-alpine
+
+# 启动服务
+pnpm dev
+```
+
+**多Gateway模式（推荐）：**
+```bash
+cd examples/blackjack
+./start-simple-multi.sh
+```
+
+## ⚡ 多Gateway部署
+
+支持多个Gateway实例同时运行，实现真正的负载均衡：
+
+### 服务端口分配
+
+| 服务 | 端口 | 说明 |
+|------|------|------|
+| Gateway-1 WebSocket | 27100 | 主WebSocket连接 |
+| Gateway-1 Admin | 27200 | Gateway-1管理接口 |
+| Worker Admin | 28200 | Worker管理接口 |  
+| Gateway-2 WebSocket | 27101 | 备用WebSocket连接 |
+| Gateway-2 Admin | 27201 | Gateway-2管理接口 |
+
+### 负载测试
+
+```bash
+cd examples/blackjack
+
+# 运行多Gateway负载测试
+npx ts-node multi-gateway-test.ts
+
+# 单客户端测试  
+npx ts-node test-client.ts
+
+# 压力测试
+npx ts-node stress-test.ts
+```
+
+### 健康检查
+
+```bash
+# 检查各服务状态
+curl http://localhost:18081/admin/health  # Gateway-1
+curl http://localhost:18084/admin/health  # Gateway-2  
+curl http://localhost:18082/admin/health  # Worker
+```
 pnpm build:shared
 ```
 
@@ -163,7 +217,7 @@ class GameRoom {
 }
 ```
 
-## 📚 开发指南
+## 📚 Framework Design
 
 ### 创建自定义房间
 
@@ -353,7 +407,7 @@ pnpm docker:prod:down
 
 ## 📖 文档
 
-- [开发指南](docs/开发指南.md) - 完整的架构设计和开发文档
+- [Framework Design](docs/FRAMEWORK_DESIGN.md) - System architecture and framework design specifications
 - [部署指南](docs/DEPLOYMENT.md) - 生产环境部署和运维手册
 - [API文档](docs/api.md) - 消息协议和API接口
 - [运维手册](docs/ops.md) - 部署、监控、故障排查

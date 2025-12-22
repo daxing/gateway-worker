@@ -20,20 +20,20 @@ export class ConfigService {
   readonly globalMessageRateLimit: number;
 
   constructor() {
-    this.gatewayId = process.env.GATEWAY_ID || `gateway-${uuid().substring(0, 8)}`;
-    this.port = parseInt(process.env.GATEWAY_PORT || '18080', 10);
-    this.adminPort = parseInt(process.env.GATEWAY_ADMIN_PORT || '18081', 10);
-    this.redisHost = process.env.REDIS_HOST || 'localhost';
-    this.redisPort = parseInt(process.env.REDIS_PORT || '6379', 10);
-    this.redisPassword = process.env.REDIS_PASSWORD;
-    this.heartbeatInterval = parseInt(process.env.HEARTBEAT_INTERVAL || '30000', 10);
-    this.heartbeatTimeout = parseInt(process.env.HEARTBEAT_TIMEOUT || '90000', 10);
-    this.maxConnections = parseInt(process.env.MAX_CONNECTIONS || '10000', 10);
+    this.gatewayId = process.env.GW_GATEWAY_ID || `gateway-${uuid().substring(0, 8)}`;
+    this.port = parseInt(process.env.GW_GATEWAY_PORT || '27100', 10);
+    this.adminPort = parseInt(process.env.GW_GATEWAY_ADMIN_PORT || '27200', 10);
+    this.redisHost = process.env.GW_REDIS_HOST || 'localhost';
+    this.redisPort = parseInt(process.env.GW_REDIS_PORT || '6379', 10);
+    this.redisPassword = process.env.GW_REDIS_PASSWORD;
+    this.heartbeatInterval = parseInt(process.env.GW_HEARTBEAT_INTERVAL || '30000', 10);
+    this.heartbeatTimeout = parseInt(process.env.GW_HEARTBEAT_TIMEOUT || '90000', 10);
+    this.maxConnections = parseInt(process.env.GW_MAX_CONNECTIONS || '10000', 10);
 
     // 限流配置
-    this.connectionRateLimit = parseInt(process.env.CONNECTION_RATE_LIMIT || '100', 10);
-    this.messageRateLimitPerConnection = parseInt(process.env.MESSAGE_RATE_LIMIT || '50', 10);
-    this.messageBurstLimit = parseInt(process.env.MESSAGE_BURST_LIMIT || '100', 10);
-    this.globalMessageRateLimit = parseInt(process.env.GLOBAL_MESSAGE_RATE_LIMIT || '50000', 10);
+    this.connectionRateLimit = parseInt(process.env.GW_CONNECTION_RATE_LIMIT || '100', 10);
+    this.messageRateLimitPerConnection = parseInt(process.env.GW_MESSAGE_RATE_LIMIT || '50', 10);
+    this.messageBurstLimit = parseInt(process.env.GW_MESSAGE_BURST_LIMIT || '100', 10);
+    this.globalMessageRateLimit = parseInt(process.env.GW_GLOBAL_MESSAGE_RATE_LIMIT || '50000', 10);
   }
 }
