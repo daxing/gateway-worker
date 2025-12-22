@@ -12,7 +12,7 @@ import {
   JoinRoomRequestSchema,
   JoinOrCreateRequestSchema,
   Connection,
-} from '@gw/shared';
+} from '@gw/core';
 import { ConfigService } from '../config/config.service';
 import { RedisService } from '../redis/redis.service';
 import { ConnectionService } from '../connection/connection.service';

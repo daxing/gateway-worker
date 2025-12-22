@@ -1,4 +1,4 @@
-import { RedisChannels, WorkerToGatewayMessage, BroadcastMessage } from '@gw/shared';
+import { RedisChannels, WorkerToGatewayMessage, BroadcastMessage } from '@gw/core';
 import { RedisService } from '../redis/redis.service';
 
 /**

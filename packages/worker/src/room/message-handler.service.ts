@@ -5,7 +5,7 @@ import {
   MessageId,
   RedisChannels,
   RedisKeys,
-} from '@gw/shared';
+} from '@gw/core';
 import { RedisService } from '../redis/redis.service';
 import { ConfigService } from '../config/config.service';
 import { RoomManagerService } from './room-manager.service';

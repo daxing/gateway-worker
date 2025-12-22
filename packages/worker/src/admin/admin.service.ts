@@ -3,7 +3,7 @@ import { ConfigService } from '../config/config.service';
 import { RedisService } from '../redis/redis.service';
 import { RoomManagerService } from '../room/room-manager.service';
 import { CircuitBreakerService } from '../circuit-breaker/circuit-breaker.service';
-import { RoomSnapshot, RoomMigrationRequest } from '@gw/shared';
+import { RoomSnapshot, RoomMigrationRequest } from '@gw/core';
 
 /**
  * Worker Admin 服务

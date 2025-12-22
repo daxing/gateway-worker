@@ -1,6 +1,6 @@
 import { GameRoom } from '../game-room';
 import { ClientProxy } from '../client-proxy';
-import { MessageId } from '@gw/shared';
+import { MessageId } from '@gw/core';
 
 /**
  * EchoRoom - 示例游戏房间

@@ -3,7 +3,7 @@ import { MessageRouterService } from '../../src/ws/message-router.service';
 import { ConfigService } from '../../src/config/config.service';
 import { RedisService } from '../../src/redis/redis.service';
 import { ConnectionService } from '../../src/connection/connection.service';
-import { MessageId, Connection } from '@gw/shared';
+import { MessageId, Connection } from '@gw/core';
 
 describe('MessageRouterService', () => {
   let service: MessageRouterService;

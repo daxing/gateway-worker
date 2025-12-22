@@ -4,7 +4,7 @@ import { ConfigService } from '../../src/config/config.service';
 import { RedisService } from '../../src/redis/redis.service';
 import { GameRoom } from '../../src/room/game-room';
 import { ClientProxy } from '../../src/room/client-proxy';
-import { MessageId } from '@gw/shared';
+import { MessageId } from '@gw/core';
 
 /**
  * 测试用房间实现

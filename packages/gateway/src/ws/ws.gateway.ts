@@ -1,27 +1,22 @@
-import { Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
-import {
-  WebSocketGateway,
-  OnGatewayConnection,
-  OnGatewayDisconnect,
-} from '@nestjs/websockets';
-import { WebSocket } from 'ws';
-import { ClientMessage, MessageId, RedisChannels, RedisKeys } from '@gw/shared';
+import { Logger, OnModuleInit, OnModuleDestroy, Inject } from '@nestjs/common';
+import { WebSocket, WebSocketServer } from 'ws';
+import { ClientMessage, MessageId, RedisChannels, RedisKeys } from '@gw/core';
 import { ConfigService } from '../config/config.service';
 import { ConnectionService } from '../connection/connection.service';
 import { RedisService } from '../redis/redis.service';
 import { MessageRouterService } from './message-router.service';
 import { RateLimiterService } from '../ratelimit/rate-limiter.service';
+import { Server } from 'http';
 
-@WebSocketGateway({
-  path: '/ws',
-})
-export class WsGateway
-  implements OnGatewayConnection, OnGatewayDisconnect, OnModuleInit, OnModuleDestroy
-{
+// 自定义WebSocket Gateway支持动态端口
+export class WsGateway implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(WsGateway.name);
   private heartbeatTimer: NodeJS.Timeout | null = null;
+  private wsServer: WebSocketServer | null = null;
+  private httpServer: Server | null = null;
 
   constructor(
+    @Inject('WS_PORT') private readonly wsPort: number,
     private readonly configService: ConfigService,
     private readonly connectionService: ConnectionService,
     private readonly redisService: RedisService,
@@ -30,13 +25,40 @@ export class WsGateway
   ) {}
 
   onModuleInit() {
+    this.startWebSocketServer();
     this.startHeartbeatCheck();
     this.logger.log('WebSocket Gateway initialized');
+  }
+
+  private startWebSocketServer(): void {
+    // 创建WebSocket服务器
+    this.wsServer = new WebSocketServer({ 
+      port: this.wsPort,
+      perMessageDeflate: false,
+    });
+
+    this.logger.log(`WebSocket server listening on port ${this.wsPort}`);
+
+    // 监听新连接
+    this.wsServer.on('connection', (ws: WebSocket) => {
+      this.handleConnection(ws);
+    });
+
+    // 监听错误
+    this.wsServer.on('error', (error) => {
+      this.logger.error('WebSocket server error:', error);
+    });
   }
 
   onModuleDestroy() {
     if (this.heartbeatTimer) {
       clearInterval(this.heartbeatTimer);
+    }
+    
+    if (this.wsServer) {
+      this.wsServer.close(() => {
+        this.logger.log('WebSocket server closed');
+      });
     }
   }
 
@@ -58,14 +80,39 @@ export class WsGateway
 
     // 创建连接
     const connection = this.connectionService.createConnection(client);
+    this.logger.log(`New connection: ${connection.id}`);
 
     // 设置消息处理
     client.on('message', async (data: Buffer | string) => {
+      this.logger.log(`Received message from ${connection.id}: ${data.toString()}`);
       try {
-        const message: ClientMessage = JSON.parse(data.toString());
+        const message = JSON.parse(data.toString());
         const conn = this.connectionService.getConnection(connection.id);
 
         if (conn) {
+          // 处理测试用的ping消息
+          if (message.type === 'ping') {
+            const pongMessage = {
+              type: 'pong',
+              payload: message.payload,
+              timestamp: message.timestamp,
+              serverTime: Date.now()
+            };
+            client.send(JSON.stringify(pongMessage));
+            return;
+          }
+
+          // 处理认证消息
+          if (message.type === 'auth') {
+            const authResponse = {
+              type: 'auth_response',
+              payload: { status: 'success', userId: message.payload.userId },
+              timestamp: Date.now()
+            };
+            client.send(JSON.stringify(authResponse));
+            return;
+          }
+
           // 检查消息速率限制
           const rateCheck = this.rateLimiterService.checkMessageRate(connection.id);
           if (!rateCheck.allowed) {
@@ -76,7 +123,10 @@ export class WsGateway
             return;
           }
 
-          await this.messageRouterService.handleMessage(conn, message);
+          // 处理标准消息格式
+          if (message.msgId) {
+            await this.messageRouterService.handleMessage(conn, message as ClientMessage);
+          }
         }
       } catch (error) {
         this.logger.error('Failed to handle message', error);
@@ -86,6 +136,11 @@ export class WsGateway
     // 处理错误
     client.on('error', (error) => {
       this.logger.error(`WebSocket error: ${error.message}`);
+    });
+
+    // 处理连接断开
+    client.on('close', async () => {
+      await this.handleDisconnect(client);
     });
   }
 

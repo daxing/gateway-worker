@@ -1,27 +1,19 @@
 {
-  "name": "gateway-worker-lab",
+  "name": "gateway-worker",
   "version": "1.0.0",
   "private": true,
-  "description": "Gateway-Worker 分布式游戏服务器框架",
+  "description": "Gateway-Worker: A scalable distributed game server framework",
   "scripts": {
     "build": "pnpm -r build",
-    "build:shared": "pnpm --filter @gw/shared build",
-    "dev:redis": "docker compose -f docker-compose.dev.yml up -d",
+    "build:core": "pnpm --filter @gw/core build",
     "dev:gateway": "pnpm --filter @gw/gateway dev",
     "dev:worker": "pnpm --filter @gw/worker dev",
     "start:gateway": "pnpm --filter @gw/gateway start:prod",
     "start:worker": "pnpm --filter @gw/worker start:prod",
     "lint": "pnpm -r lint",
     "test": "pnpm -r test",
-    "test:e2e": "pnpm --filter @gw/gateway test e2e",
-    "test:load": "ts-node scripts/load-test.ts",
     "clean": "pnpm -r clean",
-    "docker:up": "docker compose up -d",
-    "docker:down": "docker compose down",
-    "docker:build": "docker compose build",
-    "docker:prod:up": "docker compose -f docker-compose.prod.yml up -d",
-    "docker:prod:down": "docker compose -f docker-compose.prod.yml down",
-    "docker:prod:build": "docker compose -f docker-compose.prod.yml build"
+    "example:blackjack": "pnpm --filter @gw/example-blackjack dev"
   },
   "devDependencies": {
     "@types/ws": "^8.18.1",
@@ -34,7 +26,8 @@
     "pnpm": ">=8.0.0"
   },
   "dependencies": {
-    "dotenv": "^17.2.3",
-    "prom-client": "^15.1.3"
-  }
+    "dotenv": "^17.2.3"
+  },
+  "keywords": ["game-server", "websocket", "multiplayer", "distributed", "redis"],
+  "license": "MIT"
 }

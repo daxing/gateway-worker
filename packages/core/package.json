@@ -1,0 +1,35 @@
+{
+  "name": "@gw/core",
+  "version": "1.0.0",
+  "description": "Core types and protocols for Gateway-Worker framework",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./protocol": {
+      "types": "./dist/protocol/index.d.ts",
+      "default": "./dist/protocol/index.js"
+    },
+    "./redis": {
+      "types": "./dist/redis/index.d.ts",
+      "default": "./dist/redis/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "clean": "rimraf dist"
+  },
+  "peerDependencies": {
+    "ioredis": "^5.0.0"
+  },
+  "devDependencies": {
+    "ioredis": "^5.3.2",
+    "typescript": "^5.3.0",
+    "rimraf": "^5.0.5"
+  },
+  "keywords": ["gateway", "worker", "game-server", "websocket", "multiplayer"],
+  "license": "MIT"
+}

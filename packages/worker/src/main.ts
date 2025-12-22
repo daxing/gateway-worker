@@ -25,7 +25,7 @@ import { ConfigService } from './config/config.service';
 
 async function bootstrap() {
   // 创建 HTTP 应用（用于 Admin API）
-  const app = await NestFactory.create(WorkerModule);
+  const app = await NestFactory.create(WorkerModule.forRoot());
 
   const configService = app.get(ConfigService);
   const adminPort = configService.adminPort;

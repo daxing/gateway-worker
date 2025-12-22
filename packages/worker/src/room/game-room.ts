@@ -1,4 +1,4 @@
-import { RoomStatus, PlayerInfo, RoomSnapshot } from '@gw/shared';
+import { RoomStatus, PlayerInfo, RoomSnapshot } from '@gw/core';
 import { ClientProxy } from './client-proxy';
 
 /**

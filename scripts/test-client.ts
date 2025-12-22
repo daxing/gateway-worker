@@ -7,9 +7,9 @@
  */
 
 import WebSocket from 'ws';
-import { MessageId } from '../packages/shared/src';
+import { MessageId } from '@gw/core';
 
-const WS_URL = process.env.WS_URL || 'ws://localhost:3001';
+const WS_URL = process.env.WS_URL || 'ws://localhost:18080';
 const TOKEN = process.env.TOKEN || 'user_test123';
 
 interface ClientMessage {

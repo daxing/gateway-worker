@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { WebSocket } from 'ws';
 import { v4 as uuid } from 'uuid';
-import { Connection, ConnectionStatus } from '@gw/shared';
+import { Connection, ConnectionStatus } from '@gw/core';
 
 @Injectable()
 export class ConnectionService {

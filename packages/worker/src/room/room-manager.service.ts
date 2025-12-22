@@ -6,7 +6,7 @@ import {
   WorkerToGatewayMessage,
   PlayerInfo,
   RoomSnapshot,
-} from '@gw/shared';
+} from '@gw/core';
 import { ConfigService } from '../config/config.service';
 import { RedisService } from '../redis/redis.service';
 import { GameRoom } from './game-room';

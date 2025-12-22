@@ -8,7 +8,7 @@ import {
   RoomMigrationResult,
   MigrationStatus,
   MessageId,
-} from '@gw/shared';
+} from '@gw/core';
 
 /**
  * 房间迁移服务

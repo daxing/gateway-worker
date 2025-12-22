@@ -25,8 +25,11 @@ import { GatewayModule } from './gateway.module';
 import { ConfigService } from './config/config.service';
 
 async function bootstrap() {
+  // 获取WebSocket端口配置
+  const wsPort = parseInt(process.env.GATEWAY_PORT || '18080', 10);
+  
   // 创建主应用（WebSocket 服务）
-  const app = await NestFactory.create(GatewayModule);
+  const app = await NestFactory.create(GatewayModule.forRoot({ wsPort }));
 
   // 使用 WS 适配器
   app.useWebSocketAdapter(new WsAdapter(app));

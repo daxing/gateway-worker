@@ -29,9 +29,8 @@ export class RoomRegistryService implements OnModuleInit {
     // 注册内置房间类型
     this.roomManager.registerRoomType('echo', EchoRoom);
     
-    // 在这里可以添加更多房间类型
+    // 用户可以在这里注册自己的房间类型
     // this.roomManager.registerRoomType('poker', PokerRoom);
-    // this.roomManager.registerRoomType('chess', ChessRoom);
     
     const gameTypes = this.roomManager.getRegisteredGameTypes();
     this.logger.log(`Room types registered: ${gameTypes.join(', ')}`);

@@ -1,5 +1,12 @@
 /**
  * 消息ID定义
+ * 
+ * 保留范围:
+ * - 1000-1999: 系统消息 (框架保留)
+ * - 2000-2999: 房间管理 (框架保留)
+ * - 3000-3999: 游戏逻辑 (用户自定义)
+ * - 4000-4999: 状态同步 (框架保留)
+ * - 5000-5999: 错误消息 (框架保留)
  */
 export enum MessageId {
   // ============ 系统消息 1000-1999 ============
@@ -21,7 +28,11 @@ export enum MessageId {
   JOIN_OR_CREATE_REQ = 2009,
   JOIN_OR_CREATE_RES = 2010,
 
-  // ============ 游戏逻辑 3000-3999 ============
+  // ============ 游戏逻辑 3000-3999 (用户自定义起始点) ============
+  /** 用户自定义消息起始ID */
+  USER_MESSAGE_START = 3000,
+  
+  // 通用游戏消息
   PLAYER_ACTION = 3001,
   ACTION_RESULT = 3002,
   CHAT_MESSAGE = 3003,
@@ -35,8 +46,8 @@ export enum MessageId {
   ROOM_CLOSING = 4005,
 
   // ============ 房间迁移 4500-4599 ============
-  ROOM_MIGRATING = 4500,        // 通知客户端房间正在迁移
-  ROOM_MIGRATION_COMPLETE = 4501, // 迁移完成通知
+  ROOM_MIGRATING = 4500,
+  ROOM_MIGRATION_COMPLETE = 4501,
 
   // ============ 错误 5000-5999 ============
   ERROR = 5000,
@@ -59,4 +70,8 @@ export function isGameLogicMessage(msgId: number): boolean {
 
 export function isStateSyncMessage(msgId: number): boolean {
   return msgId >= 4000 && msgId < 5000;
+}
+
+export function isErrorMessage(msgId: number): boolean {
+  return msgId >= 5000 && msgId < 6000;
 }

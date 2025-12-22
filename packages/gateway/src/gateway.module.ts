@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, DynamicModule } from '@nestjs/common';
 import { ConfigModule } from './config/config.module';
 import { RedisModule } from './redis/redis.module';
 import { ConnectionModule } from './connection/connection.module';
@@ -7,15 +7,24 @@ import { AdminModule } from './admin/admin.module';
 import { RateLimitModule } from './ratelimit/rate-limit.module';
 import { MetricsModule } from './metrics/metrics.module';
 
-@Module({
-  imports: [
-    ConfigModule,
-    RedisModule,
-    ConnectionModule,
-    WsGatewayModule,
-    AdminModule,
-    RateLimitModule,
-    MetricsModule,
-  ],
-})
-export class GatewayModule {}
+export interface GatewayModuleOptions {
+  wsPort?: number;
+}
+
+@Module({})
+export class GatewayModule {
+  static forRoot(options: GatewayModuleOptions = {}): DynamicModule {
+    return {
+      module: GatewayModule,
+      imports: [
+        ConfigModule,
+        RedisModule,
+        ConnectionModule,
+        WsGatewayModule.forRoot({ port: options.wsPort }),
+        AdminModule,
+        RateLimitModule,
+        MetricsModule,
+      ],
+    };
+  }
+}
