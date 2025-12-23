@@ -129,17 +129,33 @@ export class BlackjackRoom extends GameRoom {
       console.log(`[BlackjackRoom] ${player.nickname} left: ${reason}`);
       this.gamePlayers.delete(client.userId);
       
+      // 先广播玩家离开消息
       await this.broadcast(MessageId.PLAYER_LEFT, {
         userId: client.userId,
         nickname: player.nickname,
         reason,
       });
       
+      // 广播更新后的游戏状态
+      await this.broadcastStateToAll();
+      
+      // 如果是游戏进行中且当前玩家离开，跳到下一个玩家
       if (this.phase === 'playing') {
         const playerOrder = this.getPlayerOrder();
         if (playerOrder[this.currentPlayerIndex]?.userId === client.userId) {
           await this.nextPlayer();
         }
+      }
+      
+      // 如果玩家数量不足，回到等待状态
+      if (this.gamePlayers.size < this.minPlayers && this.phase !== 'waiting') {
+        this.clearTimers();
+        this.setPhase('waiting');
+        // 清空所有玩家手牌
+        for (const p of this.gamePlayers.values()) {
+          p.hands = [];
+        }
+        await this.broadcastStateToAll();
       }
     }
   }

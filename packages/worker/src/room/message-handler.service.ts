@@ -487,18 +487,30 @@ export class MessageHandlerService implements OnModuleInit {
     const room = this.roomManager.getRoom(roomId);
     if (room) {
       await this.roomManager.leaveRoom(room, userId, 'user-request');
+      
+      const response: WorkerToGatewayMessage = {
+        type: 'client-response',
+        requestId: msg.requestId,
+        workerId: this.workerId,
+        connectionId: msg.connectionId,
+        msgId: MessageId.LEAVE_ROOM_RES,
+        payload: { success: true, roomId },
+        timestamp: Date.now(),
+      };
+      await this.sendToGateway(msg.gatewayId, response);
+    } else {
+      // 房间不存在
+      const response: WorkerToGatewayMessage = {
+        type: 'client-response',
+        requestId: msg.requestId,
+        workerId: this.workerId,
+        connectionId: msg.connectionId,
+        msgId: MessageId.LEAVE_ROOM_RES,
+        payload: { success: false, error: 'Room not found' },
+        timestamp: Date.now(),
+      };
+      await this.sendToGateway(msg.gatewayId, response);
     }
-
-    const response: WorkerToGatewayMessage = {
-      type: 'client-response',
-      requestId: msg.requestId,
-      workerId: this.workerId,
-      connectionId: msg.connectionId,
-      msgId: MessageId.LEAVE_ROOM_RES,
-      payload: { roomId },
-      timestamp: Date.now(),
-    };
-    await this.sendToGateway(msg.gatewayId, response);
   }
 
   private async handleRoomMessage(

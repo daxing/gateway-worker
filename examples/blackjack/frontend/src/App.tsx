@@ -11,6 +11,8 @@ const MessageId = {
   AUTH_RES: 1002,
   HEARTBEAT: 1003,
   HEARTBEAT_ACK: 1004,
+  LEAVE_ROOM_REQ: 2005,
+  LEAVE_ROOM_RES: 2006,
   JOIN_OR_CREATE_REQ: 2009,
   JOIN_OR_CREATE_RES: 2010,
   STATE_FULL: 4001,
@@ -522,6 +524,18 @@ function App() {
           message.error(`加入房间失败: ${errorMsg}`)
         }
         break
+      
+      case MessageId.LEAVE_ROOM_RES:
+        console.log('LEAVE_ROOM_RES received:', msg.payload)
+        if (msg.payload.success) {
+          setInRoom(false)
+          setGameState(null)
+          message.success('已离开房间')
+        } else {
+          const errorMsg = msg.payload.error || 'Unknown error'
+          message.error(`离开房间失败: ${errorMsg}`)
+        }
+        break
         
       case MessageId.STATE_FULL:
       case BlackjackMessageId.STATE:
@@ -536,7 +550,11 @@ function App() {
         
       case MessageId.PLAYER_LEFT:
         console.log('Player left:', msg.payload)
-        message.info(`${msg.payload.nickname || msg.payload.userId} 离开了房间`)
+        // 如果是自己离开，前端已经在LEAVE_ROOM_RES中处理
+        if (msg.payload.userId !== myUserId) {
+          message.info(`${msg.payload.nickname || msg.payload.userId} 离开了房间`)
+          // 游戏状态会在后续的STATE消息中更新，不需要手动处理
+        }
         break
 
       case BlackjackMessageId.RESULT:
@@ -607,6 +625,10 @@ function App() {
     send(BlackjackMessageId.STAND, {})
   }
 
+  const handleLeaveRoom = () => {
+    send(MessageId.LEAVE_ROOM_REQ, { roomId })
+  }
+
   const renderCard = (card: Card, index: number) => {
     if (card.hidden) {
       return (
@@ -673,11 +695,20 @@ function App() {
             </Space>
           ) : (
             <Space direction="vertical" style={{ width: '100%' }}>
-              <Statistic 
-                title="我的筹码" 
-                value={myPlayer?.chips || 0} 
-                prefix="💰"
-              />
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Statistic 
+                  title="我的筹码" 
+                  value={myPlayer?.chips || 0} 
+                  prefix="💰"
+                />
+                <Button 
+                  danger 
+                  size="small"
+                  onClick={handleLeaveRoom}
+                >
+                  退出房间
+                </Button>
+              </div>
               
               {gameState?.phase === 'betting' && (
                 <div>
