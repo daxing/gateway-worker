@@ -44,6 +44,7 @@ export enum MessageId {
   PLAYER_JOINED = 4003,
   PLAYER_LEFT = 4004,
   ROOM_CLOSING = 4005,
+  SYSTEM_MESSAGE = 4099, // 系统消息（如提示、警告等）
 
   // ============ 房间迁移 4500-4599 ============
   ROOM_MIGRATING = 4500,

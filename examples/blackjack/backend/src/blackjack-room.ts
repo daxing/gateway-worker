@@ -183,15 +183,30 @@ export class BlackjackRoom extends GameRoom {
       if (hasBet) {
         await this.startDealing();
       } else {
-        // 没人下注，回到waiting阶段
-        this.setPhase('waiting');
-        this.phaseStartTime = Date.now();
-        this.phaseDuration = 0;
+        // 没人下注，广播提示消息并开始新一轮
+        await this.broadcast(MessageId.SYSTEM_MESSAGE, {
+          type: 'warning',
+          message: '本轮无人下注，3秒后开始新一轮',
+        });
+        
         // 清空所有玩家手牌
         for (const p of this.gamePlayers.values()) {
           p.hands = [];
         }
-        await this.broadcastStateToAll();
+        
+        // 等待3秒后开始新一轮下注
+        await this.delay(3000);
+        
+        // 检查是否还有足够的玩家（可能在等待期间有人离开）
+        if (this.gamePlayers.size >= this.minPlayers) {
+          this.startBettingCountdown();
+        } else {
+          // 玩家不足，回到等待状态
+          this.setPhase('waiting');
+          this.phaseStartTime = Date.now();
+          this.phaseDuration = 0;
+          await this.broadcastStateToAll();
+        }
       }
     }, this.maxWaitTime);
   }

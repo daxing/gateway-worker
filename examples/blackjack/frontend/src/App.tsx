@@ -16,6 +16,7 @@ const MessageId = {
   STATE_FULL: 4001,
   PLAYER_JOINED: 4003,
   PLAYER_LEFT: 4004,
+  SYSTEM_MESSAGE: 4099,
 }
 
 const BlackjackMessageId = {
@@ -554,6 +555,19 @@ function App() {
           message.success('下注成功')
         } else {
           message.error(`下注失败: ${msg.payload.error}`)
+        }
+        break
+      
+      case MessageId.SYSTEM_MESSAGE:
+        // 处理系统消息
+        if (msg.payload.type === 'warning') {
+          message.warning(msg.payload.message)
+        } else if (msg.payload.type === 'info') {
+          message.info(msg.payload.message)
+        } else if (msg.payload.type === 'error') {
+          message.error(msg.payload.message)
+        } else {
+          message.info(msg.payload.message)
         }
         break
     }
