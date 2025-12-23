@@ -84,12 +84,15 @@ export class WsGateway implements OnModuleInit, OnModuleDestroy {
 
     // 设置消息处理
     client.on('message', async (data: Buffer | string) => {
-      this.logger.log(`Received message from ${connection.id}: ${data.toString()}`);
+      this.logger.debug(`Received message from ${connection.id}`);
       try {
         const message = JSON.parse(data.toString());
         const conn = this.connectionService.getConnection(connection.id);
 
         if (conn) {
+          // 更新最后活动时间 - 收到任何消息都更新
+          this.connectionService.touch(connection.id);
+
           // 处理测试用的ping消息
           if (message.type === 'ping') {
             const pongMessage = {
@@ -110,6 +113,15 @@ export class WsGateway implements OnModuleInit, OnModuleDestroy {
               timestamp: Date.now()
             };
             client.send(JSON.stringify(authResponse));
+            return;
+          }
+
+          // 处理标准格式的心跳消息 (msgId: 1003)
+          if (message.msgId === MessageId.HEARTBEAT) {
+            // 回复心跳确认
+            this.connectionService.send(connection.id, MessageId.HEARTBEAT_ACK, {
+              timestamp: Date.now(),
+            });
             return;
           }
 

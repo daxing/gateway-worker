@@ -29,13 +29,21 @@ pnpm install
 
 管理后台包含两部分：后端服务（读取Redis）和前端界面
 
+**注意：如果 Redis 有密码，必须通过环境变量配置！**
+
 ```bash
+# 设置 Redis 密码（如果需要）
+export GW_REDIS_PASSWORD=GatewayWorkerRedis123
+
 # 同时启动后端和前端
 pnpm dev
 
 # 或分别启动
 pnpm dev:server  # 后端服务（端口 5173）
 pnpm dev:client  # 前端界面（端口 5174）
+
+# 一行命令启动（包含密码配置）
+GW_REDIS_PASSWORD=GatewayWorkerRedis123 pnpm dev
 ```
 
 访问：http://localhost:5174
@@ -54,12 +62,15 @@ pnpm build
 # Redis 配置
 GW_REDIS_HOST=localhost
 GW_REDIS_PORT=6379
-GW_REDIS_PASSWORD=
+GW_REDIS_PASSWORD=GatewayWorkerRedis123  # ⚠️ 必填：Redis密码
 
 # 服务端口
-DASHBOARD_PORT=5173        # 后端API服务端口
-VITE_DEV_SERVER_PORT=5174  # 前端开发服务器端口
+GW_DASHBOARD_PORT=5173     # 后端API服务端口（默认5173）
 ```
+
+**重要提示：**
+- `GW_REDIS_PASSWORD` 必须与 Gateway/Worker 使用的 Redis 密码一致
+- 建议从项目的 `.env` 文件中获取密码配置
 
 ## 工作原理
 

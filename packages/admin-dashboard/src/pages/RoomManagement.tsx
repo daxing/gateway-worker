@@ -25,7 +25,12 @@ const RoomManagement: React.FC = () => {
     queryKey: ['rooms'],
     queryFn: async () => {
       const response = await fetch('/api/admin/rooms')
-      return response.json() as Promise<Room[]>
+      if (!response.ok) {
+        throw new Error('Failed to fetch rooms')
+      }
+      const data = await response.json()
+      // 确保返回的是数组
+      return Array.isArray(data) ? data : [] as Room[]
     },
     refetchInterval: 3000
   })

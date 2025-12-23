@@ -167,6 +167,9 @@ export class RoomManagerService implements OnModuleInit {
       room.status = 'active';
     }
 
+    // 更新 Redis 中的房间信息（玩家数、状态等）
+    await this.updateRoomInRedis(room);
+
     // 更新统计
     await this.updateStats();
 
@@ -202,6 +205,8 @@ export class RoomManagerService implements OnModuleInit {
       if (room.status === 'active' && room.playerCount < 2) {
         room.status = 'paused';
       }
+      // 更新 Redis 中的房间信息
+      await this.updateRoomInRedis(room);
     }
 
     // 更新统计

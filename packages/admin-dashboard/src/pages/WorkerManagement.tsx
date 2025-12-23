@@ -25,7 +25,11 @@ const WorkerManagement: React.FC = () => {
     queryKey: ['workers'],
     queryFn: async () => {
       const response = await fetch('/api/admin/workers')
-      return response.json() as Promise<Worker[]>
+      if (!response.ok) {
+        throw new Error('Failed to fetch workers')
+      }
+      const data = await response.json()
+      return Array.isArray(data) ? data : [] as Worker[]
     },
     refetchInterval: 3000
   })

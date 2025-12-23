@@ -15,6 +15,32 @@ export $(grep -v '^#' $ENV_FILE | xargs)
 
 echo "Starting Admin Dashboard..."
 echo "  Redis: ${GW_REDIS_HOST}:${GW_REDIS_PORT}"
+echo "  Redis Password: ${GW_REDIS_PASSWORD:+[已设置]}"
 echo "  Dashboard Port: ${GW_DASHBOARD_PORT}"
 
-npx tsx server/index.ts
+# 检查必要的环境变量
+if [ -z "$GW_REDIS_PASSWORD" ]; then
+  echo "⚠️  警告: GW_REDIS_PASSWORD 未设置，如果 Redis 有密码将无法连接"
+fi
+
+# 启动后端服务
+npx tsx server/index.ts &
+SERVER_PID=$!
+
+# 等待后端启动
+sleep 2
+
+# 启动前端开发服务器
+cd "$(dirname "$0")"
+npm run dev:client &
+CLIENT_PID=$!
+
+echo ""
+echo "✅ Admin Dashboard 已启动！"
+echo "   后端: http://localhost:${GW_DASHBOARD_PORT}"
+echo "   前端: http://localhost:5174"
+echo ""
+echo "按 Ctrl+C 停止服务"
+
+# 等待进程
+wait $SERVER_PID $CLIENT_PID

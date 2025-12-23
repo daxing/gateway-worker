@@ -24,7 +24,11 @@ const GatewayManagement: React.FC = () => {
     queryKey: ['gateways'],
     queryFn: async () => {
       const response = await fetch('/api/admin/gateways')
-      return response.json() as Promise<Gateway[]>
+      if (!response.ok) {
+        throw new Error('Failed to fetch gateways')
+      }
+      const data = await response.json()
+      return Array.isArray(data) ? data : [] as Gateway[]
     },
     refetchInterval: 3000
   })

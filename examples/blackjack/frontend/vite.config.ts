@@ -12,6 +12,7 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     port: 5176,
+    allowedHosts: ['localhost', 'xing.intviu.cn'],
     proxy: {
       '/ws': {
         target: 'ws://localhost:27100',

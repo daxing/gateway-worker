@@ -10,7 +10,8 @@
     "esModuleInterop": true,
     "resolveJsonModule": true,
     "strict": true,
-    "noEmit": false
+    "noEmit": false,
+    "composite": true
   },
   "include": ["server/**/*"],
   "exclude": ["node_modules", "dist", "src"]

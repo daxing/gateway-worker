@@ -217,20 +217,30 @@ app.get('/api/admin/rooms', async (req, res) => {
     const keys = await redis.keys('gw:room:*:state');
     const rooms = await Promise.all(
       keys.map(async (key) => {
-        const data = await redis.hgetall(key);
-        return {
-          id: data.id || key.split(':')[2],
-          type: data.type || 'unknown',
-          status: data.status || 'waiting',
-          players: parseInt(data.players || '0'),
-          max_players: parseInt(data.maxPlayers || '0'),
-          worker_id: data.workerId || 'unknown',
-          created_at: data.createdAt || new Date().toISOString(),
-          updated_at: data.updatedAt || new Date().toISOString()
-        };
+        try {
+          // 房间状态存储为 JSON string，不是 hash
+          const dataStr = await redis.get(key);
+          if (!dataStr) return null;
+          
+          const data = JSON.parse(dataStr);
+          return {
+            id: data.roomId || key.split(':')[2],
+            type: data.gameType || 'unknown',
+            status: data.status || 'waiting',
+            players: parseInt(data.playerCount || '0'),
+            max_players: parseInt(data.maxPlayers || '0'),
+            worker_id: data.workerId || 'unknown',
+            created_at: data.createdAt ? new Date(data.createdAt).toISOString() : new Date().toISOString(),
+            updated_at: data.updatedAt ? new Date(data.updatedAt).toISOString() : new Date().toISOString()
+          };
+        } catch (err) {
+          console.error(`Error parsing room ${key}:`, err);
+          return null;
+        }
       })
     );
-    res.json(rooms);
+    // 过滤掉解析失败的房间
+    res.json(rooms.filter(room => room !== null));
   } catch (error) {
     console.error('Error fetching rooms:', error);
     res.status(500).json({ error: 'Failed to fetch rooms' });

@@ -24,6 +24,7 @@ const BlackjackMessageId = {
   HIT: 3103,
   STAND: 3104,
   DOUBLE: 3105,
+  RESULT: 3113,
   STATE: 3114,
 }
 
@@ -356,6 +357,22 @@ function App() {
     let socket: WebSocket | null = null
     let mounted = true
     let cleaned = false
+    let heartbeatTimer: number | null = null
+    
+    // 心跳发送函数
+    const sendHeartbeat = () => {
+      if (socket && socket.readyState === WebSocket.OPEN) {
+        try {
+          socket.send(JSON.stringify({ 
+            msgId: MessageId.HEARTBEAT, 
+            payload: { timestamp: Date.now() } 
+          }))
+          console.debug('Heartbeat sent')
+        } catch (e) {
+          console.error('Failed to send heartbeat:', e)
+        }
+      }
+    }
     
     // 延迟连接，避免 React Strict Mode 的重复 mount 问题
     const connectTimer = setTimeout(() => {
@@ -375,6 +392,12 @@ function App() {
         setConnected(true)
         setWs(socket)
         message.success('已连接到服务器')
+        
+        // 启动心跳（客户端主动发送），间隔可通过 Vite 环境变量配置
+        // 默认20秒发送一次心跳，服务器90秒超时
+        const interval = Number(import.meta.env.VITE_HEARTBEAT_INTERVAL) || 20000
+        heartbeatTimer = window.setInterval(sendHeartbeat, interval)
+        console.log(`Heartbeat timer started with interval: ${interval}ms`)
       }
       
       socket.onmessage = (event) => {
@@ -430,6 +453,11 @@ function App() {
       mounted = false
       cleaned = true
       clearTimeout(connectTimer)
+      if (heartbeatTimer !== null) {
+        clearInterval(heartbeatTimer)
+        heartbeatTimer = null
+        console.log('Heartbeat timer cleared')
+      }
       if (socket) {
         console.log('Cleaning up WebSocket connection, state:', socket.readyState)
         // 立即关闭连接，不管什么状态
@@ -458,8 +486,16 @@ function App() {
     
     switch (msg.msgId) {
       case MessageId.HEARTBEAT:
+        // 服务器主动发送心跳（如果服务器实现了主动心跳）
         // 立即回复心跳应答
-        send(MessageId.HEARTBEAT_ACK, {})
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ msgId: MessageId.HEARTBEAT_ACK, payload: {} }))
+        }
+        break
+
+      case MessageId.HEARTBEAT_ACK:
+        // 收到服务器对我们心跳的确认
+        console.debug('Heartbeat acknowledged by server')
         break
         
       case MessageId.AUTH_RES:
@@ -500,6 +536,17 @@ function App() {
       case MessageId.PLAYER_LEFT:
         console.log('Player left:', msg.payload)
         message.info(`${msg.payload.nickname || msg.payload.userId} 离开了房间`)
+        break
+
+      case BlackjackMessageId.RESULT:
+        console.log('Game result:', msg.payload)
+        // 简单展示结算摘要
+        if (msg.payload && msg.payload.settlements) {
+          const summary = msg.payload.settlements
+            .map((s: any) => `${s.userId}: ${s.result} (${s.winAmount >= 0 ? '+' : ''}${s.winAmount})`)
+            .join('； ')
+          message.info(`本局结算：${summary}`)
+        }
         break
         
       case BlackjackMessageId.BET_RES:
