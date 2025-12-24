@@ -293,13 +293,76 @@ export class Room<State = any> {
   }
   
   /**
-   * 应用状态增量更新（可选实现）
+   * 应用状态增量更新
    */
   private applyStateDelta(delta: any): void {
     if (!this._state) return;
     
-    // 简单的深度合并策略
+    // 如果delta包含 patches 数组（JSON Patch 格式）
+    if (delta.patches && Array.isArray(delta.patches)) {
+      this.applyPatches(delta.patches);
+      return;
+    }
+    
+    // 否则使用简单的深度合并策略
     this._state = this.deepMerge(this._state, delta);
+    this.triggerEvent('stateChange', this._state);
+  }
+  
+  /**
+   * 应用 JSON Patch 操作
+   */
+  private applyPatches(patches: Array<{op: string, path: string, value?: any}>): void {
+    if (!this._state) return;
+    
+    for (const patch of patches) {
+      const parts = patch.path.split('/').filter(p => p);
+      
+      if (parts.length === 0) continue;
+      
+      // 导航到父对象
+      let current: any = this._state;
+      for (let i = 0; i < parts.length - 1; i++) {
+        const part = parts[i];
+        if (!(part in current)) {
+          current[part] = {};
+        }
+        current = current[part];
+      }
+      
+      const lastPart = parts[parts.length - 1];
+      
+      // 应用操作
+      switch (patch.op) {
+        case 'add':
+        case 'replace':
+          if (current instanceof Map) {
+            current.set(lastPart, patch.value);
+          } else if (Array.isArray(current)) {
+            const index = parseInt(lastPart);
+            if (!isNaN(index)) {
+              current[index] = patch.value;
+            }
+          } else {
+            current[lastPart] = patch.value;
+          }
+          break;
+          
+        case 'remove':
+          if (current instanceof Map) {
+            current.delete(lastPart);
+          } else if (Array.isArray(current)) {
+            const index = parseInt(lastPart);
+            if (!isNaN(index)) {
+              current.splice(index, 1);
+            }
+          } else {
+            delete current[lastPart];
+          }
+          break;
+      }
+    }
+    
     this.triggerEvent('stateChange', this._state);
   }
   

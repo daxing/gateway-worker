@@ -1,11 +1,13 @@
-import { RoomStatus, PlayerInfo, RoomSnapshot } from '@gw/core';
+import { RoomStatus, PlayerInfo, RoomSnapshot, MessageId } from '@gw/core';
 import { ClientProxy } from './client-proxy';
+import type { State, Patch, EncodedState } from '@gw/state';
 
 /**
  * 游戏房间抽象基类
  * 类似 Colyseus 的 Room 设计
+ * 支持 @gw/state 状态同步
  */
-export abstract class GameRoom {
+export abstract class GameRoom<T = any> {
   readonly roomId: string;
   readonly gameType: string;
   readonly maxPlayers: number;
@@ -24,6 +26,11 @@ export abstract class GameRoom {
   // 迁移相关
   isMigrating = false;
   sourceWorkerId?: string; // 如果是从迁移恢复的，记录源 Worker
+  
+  // 状态同步相关
+  protected state: T | null = null;
+  private stateSyncInterval: NodeJS.Timeout | null = null;
+  private stateSyncRate = 50; // 默认50ms
 
   constructor(
     roomId: string,
@@ -139,6 +146,105 @@ export abstract class GameRoom {
       await client.send(msgId, payload);
     }
   }
+  
+  /**
+   * 发送消息给特定玩家
+   */
+  async send(userId: string, msgId: number, payload: unknown): Promise<void> {
+    const client = this.players.get(userId);
+    if (client) {
+      await client.send(msgId, payload);
+    }
+  }
+  
+  /**
+   * 设置状态同步间隔
+   * @param intervalMs 间隔毫秒数，0 表示禁用自动同步
+   */
+  setStateSyncInterval(intervalMs: number): void {
+    // 清除旧的定时器
+    if (this.stateSyncInterval) {
+      clearInterval(this.stateSyncInterval);
+      this.stateSyncInterval = null;
+    }
+    
+    this.stateSyncRate = intervalMs;
+    
+    // 设置新的定时器
+    if (intervalMs > 0) {
+      this.stateSyncInterval = setInterval(() => {
+        this.syncState();
+      }, intervalMs);
+    }
+  }
+  
+  /**
+   * 同步状态（增量更新）
+   */
+  private async syncState(): Promise<void> {
+    if (!this.state) return;
+    
+    // 检查状态是否是 State 实例且有变化
+    const stateObj = this.state as any;
+    if (typeof stateObj.hasChanges === 'function' && typeof stateObj.getPatches === 'function') {
+      if (!stateObj.hasChanges()) return;
+      
+      const patches: Patch[] = stateObj.getPatches();
+      if (patches.length === 0) return;
+      
+      // 广播增量更新
+      await this.broadcast(MessageId.STATE_DELTA, {
+        patches,
+      });
+      
+      // 清除已发送的变化
+      if (typeof stateObj.clearChanges === 'function') {
+        stateObj.clearChanges();
+      }
+    }
+  }
+  
+  /**
+   * 发送完整状态给特定玩家
+   */
+  async sendFullState(userId: string): Promise<void> {
+    if (!this.state) return;
+    
+    const client = this.players.get(userId);
+    if (!client) return;
+    
+    const stateObj = this.state as any;
+    let stateData: any;
+    
+    // 如果是 State 实例，使用 toJSON
+    if (typeof stateObj.toJSON === 'function') {
+      stateData = stateObj.toJSON();
+    } else {
+      stateData = this.state;
+    }
+    
+    await client.send(MessageId.STATE_FULL, {
+      state: stateData,
+    });
+  }
+  
+  /**
+   * 广播完整状态给所有玩家
+   */
+  async broadcastFullState(): Promise<void> {
+    if (!this.state) return;
+    
+    for (const userId of this.players.keys()) {
+      await this.sendFullState(userId);
+    }
+  }
+  
+  /**
+   * 获取客户端列表（兼容性方法）
+   */
+  get clients(): Map<string, ClientProxy> {
+    return this.players;
+  }
 
   /**
    * 计划销毁房间
@@ -162,6 +268,10 @@ export abstract class GameRoom {
 
     if (this.disposeTimer) {
       clearTimeout(this.disposeTimer);
+    }
+    
+    if (this.stateSyncInterval) {
+      clearInterval(this.stateSyncInterval);
     }
 
     await this.onDispose();
