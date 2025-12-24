@@ -5,10 +5,10 @@
  */
 
 // Protocol definitions
-export * from './protocol';
+export * from './protocol/index.js';
 
 // Redis utilities
-export * from './redis';
+export * from './redis/index.js';
 
 // Core types
-export * from './types';
+export * from './types/index.js';

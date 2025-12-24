@@ -1,2 +1,2 @@
-export * from './keys';
-export * from './lua-scripts';
+export * from './keys.js';
+export * from './lua-scripts.js';

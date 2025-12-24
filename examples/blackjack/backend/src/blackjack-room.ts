@@ -35,7 +35,8 @@ export class BlackjackRoom extends GameRoom {
   private maxBet = 1000;
   private initialChips = 1000;
   private minPlayers = 1;
-  private maxWaitTime = 30000;
+  private maxWaitTime = 30000; // 多人游戏时的等待时间
+  private quickStartTime = 10000; // 单人/少人游戏时快速开始（10秒）
   private turnTimeout = 20000;
   
   // Timers
@@ -165,6 +166,10 @@ export class BlackjackRoom extends GameRoom {
     if (!player) return;
     
     switch (msgId) {
+      case BlackjackMessageId.GET_STATE:
+        // 客户端主动请求游戏状态
+        await client.send(BlackjackMessageId.STATE, this.getClientStateFor(client.userId));
+        break;
       case BlackjackMessageId.BET:
         await this.handleBet(client, player, payload as { amount: number });
         break;
@@ -190,7 +195,9 @@ export class BlackjackRoom extends GameRoom {
   private startBettingCountdown(): void {
     this.setPhase('betting');
     this.phaseStartTime = Date.now();
-    this.phaseDuration = this.maxWaitTime;
+    // 根据玩家数量调整等待时间：1-2人用10秒，3人以上用30秒
+    const playerCount = this.gamePlayers.size;
+    this.phaseDuration = playerCount <= 2 ? this.quickStartTime : this.maxWaitTime;
     this.broadcastStateToAll();
 
     this.phaseTimer = setTimeout(async () => {
@@ -224,7 +231,7 @@ export class BlackjackRoom extends GameRoom {
           await this.broadcastStateToAll();
         }
       }
-    }, this.maxWaitTime);
+    }, this.phaseDuration); // 使用动态计算的phaseDuration
   }
 
   private async handleBet(
@@ -259,7 +266,7 @@ export class BlackjackRoom extends GameRoom {
     player.chips -= amount;
     
     await client.send(BlackjackMessageId.BET_RES, { success: true, chips: player.chips });
-    await this.broadcast(BlackjackMessageId.STATE, this.getClientState());
+    await this.broadcastStateToAll();
     
     if (this.allPlayersBet()) {
       this.clearTimers();
@@ -549,7 +556,7 @@ export class BlackjackRoom extends GameRoom {
       this.startBettingCountdown();
     } else {
       this.phase = 'waiting';
-      await this.broadcast(BlackjackMessageId.STATE, this.getClientState());
+      await this.broadcastStateToAll();
     }
   }
 
@@ -675,6 +682,7 @@ export class BlackjackRoom extends GameRoom {
     });
 
     return {
+      roomId: this.roomId, // 添加roomId以便前端SDK能正确路由消息
       phase: this.phase,
       players: playersView,
       dealer: {
@@ -702,6 +710,7 @@ export class BlackjackRoom extends GameRoom {
     const timeLeft = Math.max(0, Math.ceil((this.phaseDuration - elapsed) / 1000));
     
     return {
+      roomId: this.roomId, // 添加roomId以便前端SDK能正确路由消息
       phase: this.phase,
       players: Array.from(this.gamePlayers.values()),
       dealer: {

@@ -54,6 +54,7 @@ export interface Dealer {
 }
 
 export interface BlackjackGameState {
+  roomId?: string; // 房间ID，用于前端SDK消息路由
   phase: GamePhase;
   players: BlackjackPlayer[];
   dealer: Dealer;
@@ -87,4 +88,5 @@ export const BlackjackMessageId = {
   TURN: 3112,
   RESULT: 3113,
   STATE: 3114,
+  GET_STATE: 3115, // 客户端请求游戏状态
 } as const;

@@ -1,111 +1,106 @@
 /**
- * 简单的 WebSocket 测试客户端
+ * 简单的测试客户端 - 使用新的 @gw/client SDK
  * 用于测试 Blackjack 游戏
  */
 
-import WebSocket from 'ws';
-import { MessageId } from '@gw/core';
+import { Client, Room } from '@gw/client';
+import { BlackjackMessageId, type BlackjackGameState } from './src/types';
 
 const WS_URL = process.env.WS_URL || 'ws://localhost:27100/ws';
-// Updated to use 'player_' prefix that our custom auth handler accepts
 const TOKEN = process.env.TOKEN || 'player_test123';
 
-interface ClientMessage {
-  msgId: number;
-  payload: unknown;
-  seq?: number;
-}
-
 class TestClient {
-  private ws: WebSocket | null = null;
-  private seq = 0;
-  private roomId: string | null = null;
+  private client: Client;
+  private room: Room<BlackjackGameState> | null = null;
 
-  async connect(): Promise<void> {
-    return new Promise((resolve, reject) => {
-      console.log(`Connecting to ${WS_URL}...`);
-      this.ws = new WebSocket(WS_URL);
+  constructor() {
+    this.client = new Client(WS_URL, {
+      autoReconnect: true,
+      reconnectDelay: 1000,
+    });
 
-      this.ws.on('open', () => {
-        console.log('✓ Connected!');
-        resolve();
-      });
-
-      this.ws.on('message', (data) => {
-        try {
-          const msg = JSON.parse(data.toString());
-          this.handleMessage(msg);
-        } catch (e) {
-          console.log('Raw message:', data.toString());
-        }
-      });
-
-      this.ws.on('error', (err) => {
-        console.error('WebSocket error:', err);
-        reject(err);
-      });
-
-      this.ws.on('close', (code, reason) => {
-        console.log(`Disconnected: ${code} - ${reason}`);
-      });
+    // 监听连接状态
+    this.client.onStateChange((state) => {
+      console.log(`📡 Connection state: ${state}`);
     });
   }
 
-  private handleMessage(msg: ClientMessage): void {
-    console.log(`<-- Received [${msg.msgId}]:`, JSON.stringify(msg.payload, null, 2));
-
-    switch (msg.msgId) {
-      case MessageId.AUTH_RES:
-        console.log('✓ Authentication successful');
-        break;
-      case MessageId.JOIN_OR_CREATE_RES:
-        const payload = msg.payload as { roomId?: string };
-        if (payload.roomId) {
-          this.roomId = payload.roomId;
-          console.log(`✓ Joined/Created room: ${this.roomId}`);
-        }
-        break;
-      case MessageId.ERROR:
-        console.error('✗ Error:', msg.payload);
-        break;
-    }
-  }
-
-  send(msgId: number, payload: unknown): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-      console.error('Not connected');
-      return;
-    }
-
-    const msg: ClientMessage = {
-      msgId,
-      payload,
-      seq: ++this.seq,
-    };
-
-    console.log(`--> Sending [${msgId}]:`, JSON.stringify(payload));
-    this.ws.send(JSON.stringify(msg));
-  }
-
-  async auth(): Promise<void> {
-    this.send(MessageId.AUTH_REQ, { token: TOKEN });
-    await this.sleep(1000);  // Wait longer for auth response
+  async connect(): Promise<void> {
+    console.log(`🔌 Connecting to ${WS_URL}...`);
+    await this.client.auth(TOKEN);
+    console.log(`✅ Authenticated as: ${this.client.userId}\n`);
   }
 
   async joinOrCreateBlackjack(nickname: string): Promise<void> {
-    this.send(MessageId.JOIN_OR_CREATE_REQ, {
-      roomId: 'blackjack-room-1',  // Required: room identifier
-      gameType: 'blackjack',
+    console.log(`🎮 Joining/Creating Blackjack room...`);
+    
+    this.room = await this.client.joinOrCreate<BlackjackGameState>('blackjack', {
+      roomId: 'blackjack-room-1',
       maxPlayers: 4,
       config: { nickname },
     });
-    await this.sleep(2000);  // Wait longer for room creation
+
+    console.log(`✅ Joined room: ${this.room.id}\n`);
+    this.setupRoomListeners();
   }
 
-  close(): void {
-    if (this.ws) {
-      this.ws.close();
+  private setupRoomListeners(): void {
+    if (!this.room) return;
+
+    // 状态变化
+    this.room.onStateChange((state) => {
+      console.log('📊 State updated:', JSON.stringify(state, null, 2));
+    });
+
+    // 房间事件
+    this.room.onJoin(() => {
+      console.log('✅ Successfully joined the room!');
+    });
+
+    this.room.onLeave((code) => {
+      console.log(`👋 Left room (code: ${code})`);
+    });
+
+    this.room.onError((code, message) => {
+      console.error(`❌ Error ${code}: ${message}`);
+    });
+
+    // 游戏消息
+    this.room.onMessage(BlackjackMessageId.BET_RES, (data: any) => {
+      console.log('💰 Bet response:', data);
+    });
+
+    this.room.onMessage(BlackjackMessageId.STATE, (data: any) => {
+      console.log('🎲 Game state:', data);
+    });
+  }
+
+  async placeBet(amount: number): Promise<void> {
+    if (!this.room) {
+      console.error('❌ Not in a room');
+      return;
     }
+    console.log(`💵 Placing bet: $${amount}`);
+    this.room.send(BlackjackMessageId.BET, { amount });
+  }
+
+  async hit(): Promise<void> {
+    if (!this.room) return;
+    console.log('🎯 Action: HIT');
+    this.room.send(BlackjackMessageId.HIT, {});
+  }
+
+  async stand(): Promise<void> {
+    if (!this.room) return;
+    console.log('✋ Action: STAND');
+    this.room.send(BlackjackMessageId.STAND, {});
+  }
+
+  async disconnect(): Promise<void> {
+    if (this.room) {
+      await this.room.leave();
+    }
+    this.client.disconnect();
   }
 
   private sleep(ms: number): Promise<void> {
@@ -113,27 +108,45 @@ class TestClient {
   }
 }
 
+// 主测试流程
 async function main() {
   const client = new TestClient();
 
   try {
+    // 1. 连接和认证
     await client.connect();
 
-    console.log('\n=== Test 1: Authentication ===');
-    await client.auth();
+    // 2. 加入房间
+    await client.joinOrCreateBlackjack('TestPlayer');
 
-    console.log('\n=== Test 2: Join or Create Blackjack Room ===');
-    await client.joinOrCreateBlackjack('Player1');
+    // 等待一会儿
+    await new Promise(resolve => setTimeout(resolve, 2000));
 
-    console.log('\n=== Waiting for messages... ===');
-    await new Promise(resolve => setTimeout(resolve, 3000));
+    // 3. 下注
+    await client.placeBet(50);
+    await new Promise(resolve => setTimeout(resolve, 1000));
 
-    console.log('\n=== All tests completed ===');
+    // 4. 玩几轮
+    await client.hit();
+    await new Promise(resolve => setTimeout(resolve, 1000));
+
+    await client.stand();
+    await new Promise(resolve => setTimeout(resolve, 2000));
+
+    // 5. 断开连接
+    console.log('\n👋 Disconnecting...');
+    await client.disconnect();
+    console.log('✅ Done!');
+
   } catch (error) {
-    console.error('Test failed:', error);
-  } finally {
-    client.close();
+    console.error('❌ Error:', error);
+    await client.disconnect();
+    process.exit(1);
   }
 }
 
-main();
+if (require.main === module) {
+  main();
+}
+
+export { TestClient };

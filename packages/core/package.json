@@ -2,19 +2,23 @@
   "name": "@gw/core",
   "version": "1.0.0",
   "description": "Core types and protocols for Gateway-Worker framework",
+  "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
     "./protocol": {
       "types": "./dist/protocol/index.d.ts",
+      "import": "./dist/protocol/index.js",
       "default": "./dist/protocol/index.js"
     },
     "./redis": {
       "types": "./dist/redis/index.d.ts",
+      "import": "./dist/redis/index.js",
       "default": "./dist/redis/index.js"
     }
   },

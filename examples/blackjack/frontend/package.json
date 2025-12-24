@@ -11,15 +11,14 @@
   },
   "dependencies": {
     "@ant-design/icons": "^5.2.6",
+    "@gw/client": "workspace:*",
     "@tanstack/react-query": "^5.13.4",
     "@types/styled-components": "^5.1.36",
     "antd": "^5.12.8",
     "dayjs": "^1.11.10",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "react-router-dom": "^6.20.1",
-    "socket.io-client": "^4.7.4",
-    "styled-components": "^6.1.19"
+    "react-router-dom": "^6.20.1"
   },
   "devDependencies": {
     "@types/react": "^18.2.37",
@@ -30,6 +29,7 @@
     "eslint": "^8.53.0",
     "eslint-plugin-react-hooks": "^4.6.0",
     "eslint-plugin-react-refresh": "^0.4.4",
+    "styled-components": "^6.1.19",
     "typescript": "^5.2.2",
     "vite": "^5.0.0"
   }

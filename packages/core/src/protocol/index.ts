@@ -1,3 +1,3 @@
-export * from './message-id';
-export * from './messages';
-export * from './payloads';
+export * from './message-id.js';
+export * from './messages.js';
+export * from './payloads.js';

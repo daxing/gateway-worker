@@ -1,25 +1,10 @@
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { Card as AntCard, Button, Input, Space, message, Badge, Statistic } from 'antd'
 import styled from 'styled-components'
+import { Client, Room, MessageId } from '@gw/client'
 
 // VSCode 端口转发友好的配置
 const WS_URL = import.meta.env.VITE_WS_URL || 'ws://localhost:27100/ws'
-
-// Message IDs
-const MessageId = {
-  AUTH_REQ: 1001,
-  AUTH_RES: 1002,
-  HEARTBEAT: 1003,
-  HEARTBEAT_ACK: 1004,
-  LEAVE_ROOM_REQ: 2005,
-  LEAVE_ROOM_RES: 2006,
-  JOIN_OR_CREATE_REQ: 2009,
-  JOIN_OR_CREATE_RES: 2010,
-  STATE_FULL: 4001,
-  PLAYER_JOINED: 4003,
-  PLAYER_LEFT: 4004,
-  SYSTEM_MESSAGE: 4099,
-}
 
 const BlackjackMessageId = {
   BET: 3101,
@@ -29,6 +14,7 @@ const BlackjackMessageId = {
   DOUBLE: 3105,
   RESULT: 3113,
   STATE: 3114,
+  GET_STATE: 3115,
 }
 
 interface Card {
@@ -54,6 +40,7 @@ interface Player {
 }
 
 interface GameState {
+  roomId?: string  // 房间ID，用于消息路由
   phase: string
   players: Player[]
   dealer: {
@@ -63,8 +50,8 @@ interface GameState {
   currentPlayerIndex: number
   minBet: number
   maxBet: number
-  phaseTimeLeft?: number // 服务器发送的剩余时间（秒）
-  phaseStartTime?: number // 阶段开始时间戳（毫秒）
+  phaseTimeLeft?: number
+  phaseStartTime?: number
 }
 
 // 游戏阶段指示器组件
@@ -96,178 +83,114 @@ const PhaseDescription = styled.div`
   line-height: 1.4;
 `
 
-// 倒计时组件
 interface CountdownTimerProps {
-  gameState: GameState
-  isMyTurn: boolean
+  timeLeft: number
+  total: number
 }
 
-const CountdownContainer = styled.div`
-  display: inline-flex;
-  align-items: center;
-  margin-left: 8px;
-  padding: 2px 6px;
-  background: rgba(255, 255, 255, 0.2);
-  border-radius: 12px;
-  font-size: 12px;
-`
-
-const CountdownTimer: React.FC<CountdownTimerProps> = ({ gameState, isMyTurn }) => {
-  const [timeLeft, setTimeLeft] = useState(0)
-  
-  useEffect(() => {
-    // 如果服务器提供了准确的剩余时间，使用服务器时间
-    if (gameState.phaseTimeLeft !== undefined) {
-      setTimeLeft(gameState.phaseTimeLeft)
-      
-      const timer = setInterval(() => {
-        setTimeLeft(prev => {
-          if (prev <= 1) {
-            clearInterval(timer)
-            return 0
-          }
-          return prev - 1
-        })
-      }, 1000)
-      
-      return () => clearInterval(timer)
-    } else {
-      // fallback: 使用本地估算时间
-      let duration = 0
-      
-      switch (gameState.phase) {
-        case 'betting':
-          duration = 30
-          break
-        case 'playing':
-          duration = isMyTurn ? 20 : 20
-          break
-        case 'dealing':
-          duration = 3
-          break
-        case 'dealer-turn':
-          duration = 5
-          break
-        case 'settling':
-          duration = 3
-          break
-        default:
-          duration = 0
-      }
-      
-      if (duration > 0) {
-        setTimeLeft(duration)
-        const timer = setInterval(() => {
-          setTimeLeft(prev => {
-            if (prev <= 1) {
-              clearInterval(timer)
-              return 0
-            }
-            return prev - 1
-          })
-        }, 1000)
-        
-        return () => clearInterval(timer)
-      } else {
-        setTimeLeft(0)
-      }
-    }
-  }, [gameState.phase, gameState.phaseTimeLeft, isMyTurn])
-  
-  if (timeLeft <= 0) return null
+const CountdownTimer: React.FC<CountdownTimerProps> = ({ timeLeft, total }) => {
+  const percentage = (timeLeft / total) * 100
+  const color = percentage > 50 ? '#52c41a' : percentage > 25 ? '#faad14' : '#f5222d'
   
   return (
-    <CountdownContainer>
-      ⏱️ {timeLeft}s
-    </CountdownContainer>
+    <div style={{ marginTop: '8px' }}>
+      <div style={{ 
+        background: 'rgba(255,255,255,0.2)', 
+        borderRadius: '10px', 
+        height: '6px',
+        overflow: 'hidden'
+      }}>
+        <div style={{
+          background: color,
+          height: '100%',
+          width: `${percentage}%`,
+          transition: 'width 0.3s ease'
+        }} />
+      </div>
+      <div style={{ marginTop: '4px', fontSize: '12px' }}>
+        剩余时间: {timeLeft}秒
+      </div>
+    </div>
   )
 }
 
-const GamePhaseIndicator: React.FC<GamePhaseIndicatorProps> = ({ gameState, isMyTurn, myUserId }) => {
-  const getPhaseInfo = () => {
-    const { phase, currentPlayerIndex, players } = gameState
-    const currentPlayer = currentPlayerIndex >= 0 ? players[currentPlayerIndex] : null
+const GamePhaseIndicator: React.FC<GamePhaseIndicatorProps> = ({ 
+  gameState, 
+  isMyTurn, 
+  myUserId 
+}) => {
+  const [currentTime, setCurrentTime] = useState(Date.now())
+  
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrentTime(Date.now())
+    }, 100)
+    return () => clearInterval(timer)
+  }, [])
+
+  const getPhaseDescription = () => {
+    const { phase, players, currentPlayerIndex } = gameState
     
     switch (phase) {
-      case 'waiting':
-        return {
-          title: '🎮 等待玩家',
-          description: '等待更多玩家加入游戏...',
-          color: '#52c41a'
-        }
-      
       case 'betting':
-        const playersWithBets = players.filter(p => p.hands.length > 0 && p.hands[0].bet > 0)
-        const totalPlayers = players.length
-        return {
-          title: '💰 下注阶段',
-          description: `请下注 (${gameState.minBet}-${gameState.maxBet} 筹码)\n已下注: ${playersWithBets.length}/${totalPlayers} 玩家`,
-          color: '#faad14'
-        }
-      
+        return '请所有玩家下注'
       case 'dealing':
-        return {
-          title: '🎴 发牌阶段',
-          description: '正在发牌，请稍等...',
-          color: '#1890ff'
-        }
-      
+        return '正在发牌...'
       case 'playing':
-        if (currentPlayer) {
-          const isMe = currentPlayer.userId === myUserId
-          return {
-            title: isMe ? '🎯 您的回合' : `⏳ ${currentPlayer.nickname} 的回合`,
-            description: isMe 
-              ? '请选择操作：要牌、停牌或加倍下注'
-              : `等待 ${currentPlayer.nickname} 选择操作...`,
-            color: isMe ? '#f5222d' : '#722ed1'
-          }
+        if (isMyTurn) {
+          return '轮到你了！请选择行动'
         }
-        return {
-          title: '🎲 游戏进行中',
-          description: '玩家行动阶段',
-          color: '#722ed1'
-        }
-      
-      case 'dealer-turn':
-        return {
-          title: '🤖 庄家回合',
-          description: '庄家正在行动，请稍等...',
-          color: '#13c2c2'
-        }
-      
-      case 'settling':
-        return {
-          title: '🏆 结算阶段',
-          description: '正在计算游戏结果...',
-          color: '#eb2f96'
-        }
-      
+        const currentPlayer = players[currentPlayerIndex]
+        return `等待 ${currentPlayer?.nickname || '玩家'} 行动中...`
+      case 'dealer_turn':
+        return '庄家行动中...'
+      case 'showdown':
+        return '结算中...'
+      case 'end':
+        return '游戏结束'
       default:
-        return {
-          title: '🎰 游戏中',
-          description: `当前阶段: ${phase}`,
-          color: '#595959'
-        }
+        return '等待中...'
     }
   }
 
-  const phaseInfo = getPhaseInfo()
-  
+  const getPhaseTitle = () => {
+    const { phase } = gameState
+    switch (phase) {
+      case 'betting': return '💰 下注阶段'
+      case 'dealing': return '🎴 发牌阶段'
+      case 'playing': return '🎮 游戏阶段'
+      case 'dealer_turn': return '🤵 庄家回合'
+      case 'showdown': return '🎯 结算阶段'
+      case 'end': return '🏁 游戏结束'
+      default: return '⏳ 等待中'
+    }
+  }
+
+  const calculateTimeLeft = () => {
+    if (!gameState.phaseStartTime || !gameState.phaseTimeLeft) {
+      return null
+    }
+    
+    const elapsed = Math.floor((currentTime - gameState.phaseStartTime) / 1000)
+    const remaining = Math.max(0, gameState.phaseTimeLeft - elapsed)
+    return { remaining, total: gameState.phaseTimeLeft }
+  }
+
+  const timeInfo = calculateTimeLeft()
+
   return (
-    <PhaseIndicatorContainer style={{ backgroundColor: phaseInfo.color }}>
-      <PhaseTitle>
-        {phaseInfo.title}
-        <CountdownTimer gameState={gameState} isMyTurn={isMyTurn} />
-      </PhaseTitle>
-      <PhaseDescription style={{ whiteSpace: 'pre-line' }}>
-        {phaseInfo.description}
-      </PhaseDescription>
+    <PhaseIndicatorContainer>
+      <PhaseTitle>{getPhaseTitle()}</PhaseTitle>
+      <PhaseDescription>{getPhaseDescription()}</PhaseDescription>
+      {timeInfo && timeInfo.remaining > 0 && (
+        <CountdownTimer timeLeft={timeInfo.remaining} total={timeInfo.total} />
+      )}
     </PhaseIndicatorContainer>
   )
 }
 
-const Container = styled.div`
+// Styled components
+const AppContainer = styled.div`
   min-height: 100vh;
   background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
   padding: 20px;
@@ -276,564 +199,576 @@ const Container = styled.div`
   align-items: center;
 `
 
-const GameTable = styled.div`
-  background: #0a5f0a;
-  border-radius: 200px;
-  padding: 60px;
-  margin: 20px;
-  min-width: 800px;
-  min-height: 500px;
-  border: 8px solid #8b4513;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
-  position: relative;
-`
-
-const DealerArea = styled.div`
-  text-align: center;
-  margin-bottom: 60px;
-`
-
-const PlayersArea = styled.div`
+const Header = styled.div`
+  width: 100%;
+  max-width: 1200px;
   display: flex;
-  justify-content: space-around;
-  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  padding: 15px 20px;
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(10px);
+  border-radius: 10px;
+  color: white;
 `
 
-const PlayerBox = styled.div<{ $isActive?: boolean }>`
-  background: ${props => props.$isActive ? 'rgba(255, 215, 0, 0.2)' : 'rgba(0, 0, 0, 0.3)'};
-  border: 3px solid ${props => props.$isActive ? '#ffd700' : '#666'};
-  border-radius: 15px;
+const Title = styled.h1`
+  margin: 0;
+  color: white;
+  font-size: 28px;
+`
+
+const GameTable = styled.div`
+  width: 100%;
+  max-width: 1200px;
+  background: #1a5928;
+  border-radius: 20px;
+  padding: 30px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+  border: 5px solid #8b4513;
+`
+
+const DealerSection = styled.div`
+  text-align: center;
+  margin-bottom: 40px;
   padding: 20px;
-  margin: 10px;
-  min-width: 200px;
-  position: relative;
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 10px;
+`
+
+const PlayersSection = styled.div`
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 20px;
+  margin-top: 30px;
+`
+
+const PlayerCard = styled(AntCard)<{ $isActive?: boolean; $isMe?: boolean }>`
+  border: 3px solid ${props => props.$isActive ? '#ffd700' : props.$isMe ? '#52c41a' : '#666'};
+  background: ${props => props.$isMe ? 'rgba(82, 196, 26, 0.1)' : 'rgba(255, 255, 255, 0.05)'};
+  box-shadow: ${props => props.$isActive ? '0 0 20px rgba(255, 215, 0, 0.5)' : 'none'};
+  transition: all 0.3s ease;
+  
+  .ant-card-head {
+    background: ${props => props.$isActive ? 'rgba(255, 215, 0, 0.2)' : 'transparent'};
+    border-bottom: 2px solid ${props => props.$isActive ? '#ffd700' : '#444'};
+  }
 `
 
 const CardsDisplay = styled.div`
   display: flex;
-  gap: -30px;
+  gap: 10px;
   justify-content: center;
+  flex-wrap: wrap;
   margin: 15px 0;
 `
 
-const CardElement = styled.div`
-  width: 80px;
-  height: 110px;
-  background: white;
-  border-radius: 8px;
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+const PlayingCard = styled.div<{ $suit: string; $hidden?: boolean }>`
+  width: 60px;
+  height: 84px;
+  background: ${props => props.$hidden ? '#2c3e50' : 'white'};
+  border-radius: 6px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  font-size: 24px;
   font-weight: bold;
-  margin: 0 -15px;
-  
-  &:hover {
-    transform: translateY(-5px);
-  }
+  font-size: 18px;
+  color: ${props => {
+    if (props.$hidden) return '#7f8c8d';
+    return ['♥', '♦'].includes(props.$suit) ? '#e74c3c' : '#2c3e50';
+  }};
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+  border: 2px solid ${props => props.$hidden ? '#34495e' : '#ecf0f1'};
 `
 
-const ControlPanel = styled(AntCard)`
+const ActionButtons = styled.div`
+  display: flex;
+  gap: 10px;
+  justify-content: center;
   margin-top: 20px;
-  max-width: 600px;
-  width: 100%;
+  flex-wrap: wrap;
+`
+
+const BetInput = styled(Input)`
+  width: 120px;
+`
+
+const StatusBadge = styled(Badge)`
+  margin-left: 10px;
 `
 
 function App() {
-  const [ws, setWs] = useState<WebSocket | null>(null)
-  const [connected, setConnected] = useState(false)
-  const [authenticated, setAuthenticated] = useState(false)
-  const [inRoom, setInRoom] = useState(false)
-  const [reconnecting, setReconnecting] = useState(false)
-  
   const [nickname, setNickname] = useState('')
-  const [roomId, setRoomId] = useState('blackjack-room-1')
-  const [betAmount, setBetAmount] = useState(50)
-  
+  const [roomId, setRoomId] = useState('')
+  const [connected, setConnected] = useState(false)
+  const [userId, setUserId] = useState<string>('')
   const [gameState, setGameState] = useState<GameState | null>(null)
-  const [myUserId, setMyUserId] = useState<string>('')
-  const [seq, setSeq] = useState(0)
+  const [betAmount, setBetAmount] = useState<number>(100)
+  
+  const clientRef = useRef<Client | null>(null)
+  const roomRef = useRef<Room<GameState> | null>(null)
 
+  // 初始化连接
   useEffect(() => {
-    let socket: WebSocket | null = null
-    let mounted = true
-    let cleaned = false
-    let heartbeatTimer: number | null = null
-    
-    // 心跳发送函数
-    const sendHeartbeat = () => {
-      if (socket && socket.readyState === WebSocket.OPEN) {
-        try {
-          socket.send(JSON.stringify({ 
-            msgId: MessageId.HEARTBEAT, 
-            payload: { timestamp: Date.now() } 
-          }))
-          console.debug('Heartbeat sent')
-        } catch (e) {
-          console.error('Failed to send heartbeat:', e)
-        }
+    const initClient = async () => {
+      try {
+        const client = new Client(WS_URL, {
+          autoReconnect: true,
+          reconnectDelay: 1000,
+          heartbeatInterval: 20000,
+        })
+        
+        clientRef.current = client
+        
+        client.onStateChange((state) => {
+          console.log('[Client] State changed:', state)
+          if (state === 'disconnected') {
+            setConnected(false)
+            setGameState(null)
+          }
+        })
+        
+      } catch (error) {
+        console.error('[Client] Init error:', error)
+        message.error('初始化客户端失败')
       }
     }
     
-    // 延迟连接，避免 React Strict Mode 的重复 mount 问题
-    const connectTimer = setTimeout(() => {
-      if (!mounted || cleaned) return
-      
-      console.log('Initializing WebSocket connection...')
-      socket = new WebSocket(WS_URL)
-      
-      socket.onopen = () => {
-        // 严格检查：如果组件已卸载或已清理，立即关闭连接
-        if (!mounted || cleaned || !socket) {
-          console.log('Connection opened but component unmounted, closing...')
-          socket?.close(1000, 'component-unmount')
-          return
-        }
-        console.log('Connected to server')
-        setConnected(true)
-        setWs(socket)
-        message.success('已连接到服务器')
-        
-        // 启动心跳（客户端主动发送），间隔可通过 Vite 环境变量配置
-        // 默认20秒发送一次心跳，服务器90秒超时
-        const interval = Number(import.meta.env.VITE_HEARTBEAT_INTERVAL) || 20000
-        heartbeatTimer = window.setInterval(sendHeartbeat, interval)
-        console.log(`Heartbeat timer started with interval: ${interval}ms`)
-      }
-      
-      socket.onmessage = (event) => {
-        if (!mounted || cleaned) return
-        try {
-          const msg = JSON.parse(event.data)
-          handleMessage(msg)
-        } catch (e) {
-          console.error('Failed to parse message:', e)
-        }
-      }
-      
-      socket.onerror = (error) => {
-        console.error('WebSocket error:', error)
-        // 只在已连接后才显示错误消息
-        if (socket?.readyState === WebSocket.OPEN && mounted && !cleaned) {
-          message.error('连接错误')
-        }
-      }
-      
-      socket.onclose = (event) => {
-        if (!mounted || cleaned) return
-        console.log('Disconnected from server', event.code, event.reason)
-        setConnected(false)
-        setWs(null)
-        setAuthenticated(false)
-        setInRoom(false)
-        
-        // 检查断开原因
-        if (event.reason === 'duplicate-login') {
-          message.error('检测到重复登录，连接已被服务器关闭')
-        } else if (event.reason === 'component-unmount') {
-          // 组件卸载导致的关闭，不显示消息
-          return
-        } else if (event.code === 1000) {
-          // 1000 是正常关闭
-          message.warning('已断开连接')
-        } else if (!reconnecting) {
-          // 异常断开，尝试重连
-          message.warning('连接已断开，5秒后尝试重连...')
-          setReconnecting(true)
-          setTimeout(() => {
-            if (mounted && !cleaned) {
-              setReconnecting(false)
-              window.location.reload()
-            }
-          }, 5000)
-        }
-      }
-    }, 200)
+    initClient()
     
     return () => {
-      mounted = false
-      cleaned = true
-      clearTimeout(connectTimer)
-      if (heartbeatTimer !== null) {
-        clearInterval(heartbeatTimer)
-        heartbeatTimer = null
-        console.log('Heartbeat timer cleared')
-      }
-      if (socket) {
-        console.log('Cleaning up WebSocket connection, state:', socket.readyState)
-        // 立即关闭连接，不管什么状态
-        try {
-          socket.close(1000, 'component-unmount')
-        } catch (e) {
-          console.error('Error closing socket:', e)
-        }
-        socket = null
-      }
+      roomRef.current?.leave()
+      clientRef.current?.disconnect()
     }
   }, [])
 
-  const send = useCallback((msgId: number, payload: any) => {
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      setSeq(s => {
-        const newSeq = s + 1
-        ws.send(JSON.stringify({ msgId, payload, seq: newSeq }))
-        return newSeq
-      })
-    }
-  }, [ws])
-
-  const handleMessage = (msg: any) => {
-    console.log('Received message:', msg.msgId, msg.payload)
-    
-    switch (msg.msgId) {
-      case MessageId.HEARTBEAT:
-        // 服务器主动发送心跳（如果服务器实现了主动心跳）
-        // 立即回复心跳应答
-        if (ws && ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ msgId: MessageId.HEARTBEAT_ACK, payload: {} }))
-        }
-        break
-
-      case MessageId.HEARTBEAT_ACK:
-        // 收到服务器对我们心跳的确认
-        console.debug('Heartbeat acknowledged by server')
-        break
-        
-      case MessageId.AUTH_RES:
-        if (msg.payload.success) {
-          // 防止重复处理认证成功消息
-          if (!authenticated) {
-            setMyUserId(msg.payload.userId)
-            setAuthenticated(true)
-            message.success(`认证成功: ${msg.payload.userId}`)
-          }
-        } else {
-          message.error(`认证失败: ${msg.payload.error}`)
-        }
-        break
-        
-      case MessageId.JOIN_OR_CREATE_RES:
-        console.log('JOIN_OR_CREATE_RES received:', msg.payload)
-        if (msg.payload.success) {
-          setInRoom(true)
-          message.success('已加入房间')
-        } else {
-          const errorMsg = msg.payload.reason || msg.payload.error || 'Unknown error'
-          message.error(`加入房间失败: ${errorMsg}`)
-        }
-        break
-      
-      case MessageId.LEAVE_ROOM_RES:
-        console.log('LEAVE_ROOM_RES received:', msg.payload)
-        if (msg.payload.success) {
-          setInRoom(false)
-          setGameState(null)
-          message.success('已离开房间')
-        } else {
-          const errorMsg = msg.payload.error || 'Unknown error'
-          message.error(`离开房间失败: ${errorMsg}`)
-        }
-        break
-        
-      case MessageId.STATE_FULL:
-      case BlackjackMessageId.STATE:
-        // 框架和游戏都可能发送状态更新
-        setGameState(msg.payload)
-        break
-        
-      case MessageId.PLAYER_JOINED:
-        console.log('Player joined:', msg.payload)
-        message.info(`${msg.payload.nickname || msg.payload.userId} 加入了房间`)
-        break
-        
-      case MessageId.PLAYER_LEFT:
-        console.log('Player left:', msg.payload)
-        // 如果是自己离开，前端已经在LEAVE_ROOM_RES中处理
-        if (msg.payload.userId !== myUserId) {
-          message.info(`${msg.payload.nickname || msg.payload.userId} 离开了房间`)
-          // 游戏状态会在后续的STATE消息中更新，不需要手动处理
-        }
-        break
-
-      case BlackjackMessageId.RESULT:
-        console.log('Game result:', msg.payload)
-        // 简单展示结算摘要
-        if (msg.payload && msg.payload.settlements) {
-          const summary = msg.payload.settlements
-            .map((s: any) => `${s.userId}: ${s.result} (${s.winAmount >= 0 ? '+' : ''}${s.winAmount})`)
-            .join('； ')
-          message.info(`本局结算：${summary}`)
-        }
-        break
-        
-      case BlackjackMessageId.BET_RES:
-        if (msg.payload.success) {
-          message.success('下注成功')
-        } else {
-          message.error(`下注失败: ${msg.payload.error}`)
-        }
-        break
-      
-      case MessageId.SYSTEM_MESSAGE:
-        // 处理系统消息
-        if (msg.payload.type === 'warning') {
-          message.warning(msg.payload.message)
-        } else if (msg.payload.type === 'info') {
-          message.info(msg.payload.message)
-        } else if (msg.payload.type === 'error') {
-          message.error(msg.payload.message)
-        } else {
-          message.info(msg.payload.message)
-        }
-        break
-    }
-  }
-
-  const handleLogin = () => {
+  // 连接并加入游戏
+  const handleConnect = async () => {
     if (!nickname.trim()) {
       message.warning('请输入昵称')
       return
     }
-    // 防止重复登录：如果已经在认证中或已认证，不再发送
-    if (authenticated) {
-      message.info('已经登录')
+
+    try {
+      const client = clientRef.current
+      if (!client) {
+        throw new Error('Client not initialized')
+      }
+
+      // 认证 - 后端需要 player_ 前缀
+      await client.auth(`player_${nickname}`)
+      
+      // **先设置消息监听器，再加入房间**
+      // 这样可以确保不会错过后端onJoin时立即发送的STATE消息
+      
+      // 创建一个临时的消息处理函数，等加入房间后再设置到room上
+      const stateHandler = (state: GameState) => {
+        console.log('[Room] ✅ STATE received:', {
+          phase: state.phase,
+          playerCount: state.players?.length,
+          hasDealer: !!state.dealer,
+          roomId: state.roomId
+        })
+        setGameState(state)
+      }
+      
+      // 加入或创建房间
+      // 如果提供了roomId，则尝试加入该房间；否则自动匹配或创建
+      const room = await client.joinOrCreate<GameState>('blackjack', {
+        nickname,
+        roomId: roomId.trim() || undefined, // 只有明确输入时才指定roomId
+        minBet: 10,
+        maxBet: 1000,
+      })
+      
+      roomRef.current = room
+      setUserId(client.userId || '')
+      setConnected(true)
+      message.success('成功加入游戏！')
+
+      // 监听游戏状态更新（自定义STATE消息）
+      room.onMessage(BlackjackMessageId.STATE, stateHandler)
+
+      // 监听状态变化（SDK内置）
+      room.onStateChange(stateHandler)
+
+      // 主动请求一次游戏状态，确保立即获取当前状态
+      console.log('[Room] 🔄 Requesting initial game state...')
+      await room.send(BlackjackMessageId.GET_STATE, {})
+
+      // 监听玩家加入
+      room.onMessage(MessageId.PLAYER_JOINED, (payload: any) => {
+        message.info(`${payload.nickname} 加入了游戏`)
+      })
+
+      // 监听玩家离开
+      room.onMessage(MessageId.PLAYER_LEFT, (payload: any) => {
+        message.info(`${payload.nickname} 离开了游戏`)
+      })
+
+      // 监听系统消息
+      room.onMessage(MessageId.SYSTEM_MESSAGE, (payload: any) => {
+        message.info(payload.message || payload.msg || '系统消息')
+      })
+
+      // 监听下注响应
+      room.onMessage(BlackjackMessageId.BET_RES, (payload: any) => {
+        if (payload.success) {
+          message.success('下注成功！')
+        } else {
+          message.error(payload.error || '下注失败')
+        }
+      })
+
+      // 监听游戏结果
+      room.onMessage(BlackjackMessageId.RESULT, (payload: any) => {
+        const { result, payout } = payload
+        if (result === 'win') {
+          message.success(`🎉 你赢了！获得 ${payout} 筹码`)
+        } else if (result === 'lose') {
+          message.error(`😢 你输了！损失 ${payout} 筹码`)
+        } else if (result === 'push') {
+          message.info(`🤝 平局！返还 ${payout} 筹码`)
+        } else if (result === 'blackjack') {
+          message.success(`🎰 Blackjack! 获得 ${payout} 筹码`)
+        }
+      })
+
+      // 监听错误
+      room.onError((error) => {
+        console.error('[Room] Error:', error)
+        message.error(error.message || '发生错误')
+      })
+
+      // 监听离开
+      room.onLeave((code) => {
+        console.log('[Room] Left room:', code)
+        setConnected(false)
+        setGameState(null)
+        message.info('已离开游戏')
+      })
+
+    } catch (error: any) {
+      console.error('[Connect] Error:', error)
+      message.error(error.message || '连接失败')
+    }
+  }
+
+  // 离开房间
+  const handleLeaveRoom = async () => {
+    try {
+      await roomRef.current?.leave()
+      setConnected(false)
+      setGameState(null)
+      message.success('已退出游戏')
+    } catch (error: any) {
+      console.error('[Leave] Error:', error)
+      message.error(error.message || '退出失败')
+    }
+  }
+
+  // 下注
+  const handleBet = () => {
+    if (!betAmount || betAmount <= 0) {
+      message.warning('请输入有效的下注金额')
       return
     }
-    send(MessageId.AUTH_REQ, { token: `player_${nickname}` })
+    
+    roomRef.current?.send(BlackjackMessageId.BET, { amount: betAmount })
   }
 
-  const handleJoinRoom = () => {
-    send(MessageId.JOIN_OR_CREATE_REQ, {
-      roomId,
-      gameType: 'blackjack',
-      maxPlayers: 4,
-      config: { nickname }
-    })
-  }
-
-  const handleBet = () => {
-    send(BlackjackMessageId.BET, { amount: betAmount })
-  }
-
+  // 要牌
   const handleHit = () => {
-    send(BlackjackMessageId.HIT, {})
+    roomRef.current?.send(BlackjackMessageId.HIT, {})
   }
 
+  // 停牌
   const handleStand = () => {
-    send(BlackjackMessageId.STAND, {})
+    roomRef.current?.send(BlackjackMessageId.STAND, {})
   }
 
-  const handleLeaveRoom = () => {
-    send(MessageId.LEAVE_ROOM_REQ, { roomId })
+  // 加倍
+  const handleDouble = () => {
+    roomRef.current?.send(BlackjackMessageId.DOUBLE, {})
   }
 
-  const renderCard = (card: Card, index: number) => {
-    if (card.hidden) {
-      return (
-        <CardElement key={index} style={{ background: '#2c3e50' }}>
-          <div style={{ color: 'white', fontSize: '40px' }}>🂠</div>
-        </CardElement>
-      )
-    }
-    
-    const suitSymbols: { [key: string]: string } = {
-      hearts: '♥️',
-      diamonds: '♦️',
-      clubs: '♣️',
-      spades: '♠️'
-    }
-    
-    const color = (card.suit === 'hearts' || card.suit === 'diamonds') ? '#e74c3c' : '#2c3e50'
-    
+  // 获取我的玩家信息
+  const getMyPlayer = () => {
+    return gameState?.players.find(p => p.userId === userId)
+  }
+
+  // 判断是否轮到我
+  const isMyTurn = () => {
+    if (!gameState || gameState.phase !== 'playing') return false
+    const currentPlayer = gameState.players[gameState.currentPlayerIndex]
+    return currentPlayer?.userId === userId
+  }
+
+  // 渲染卡牌
+  const renderCard = (card: Card) => (
+    <PlayingCard key={`${card.suit}-${card.rank}`} $suit={card.suit} $hidden={card.hidden}>
+      {card.hidden ? '?' : (
+        <>
+          <div>{card.rank}</div>
+          <div>{card.suit}</div>
+        </>
+      )}
+    </PlayingCard>
+  )
+
+  // 未连接界面
+  if (!connected) {
     return (
-      <CardElement key={index}>
-        <div style={{ color, fontSize: '14px' }}>{card.rank}</div>
-        <div style={{ fontSize: '36px' }}>{suitSymbols[card.suit]}</div>
-      </CardElement>
+      <AppContainer>
+        <div style={{ 
+          background: 'white', 
+          padding: '40px', 
+          borderRadius: '10px',
+          boxShadow: '0 10px 30px rgba(0,0,0,0.3)',
+          textAlign: 'center',
+          maxWidth: '400px'
+        }}>
+          <Title style={{ color: '#1890ff', marginBottom: '30px' }}>🎰 Blackjack</Title>
+          <Space direction="vertical" size="large" style={{ width: '100%' }}>
+            <Input
+              size="large"
+              placeholder="输入你的昵称"
+              value={nickname}
+              onChange={(e) => setNickname(e.target.value)}
+              onPressEnter={handleConnect}
+            />
+            <Input
+              size="large"
+              placeholder="房间号（留空自动创建新房间）"
+              value={roomId}
+              onChange={(e) => setRoomId(e.target.value)}
+              onPressEnter={handleConnect}
+            />
+            <Button 
+              type="primary" 
+              size="large" 
+              block
+              onClick={handleConnect}
+            >
+              进入游戏
+            </Button>
+          </Space>
+        </div>
+      </AppContainer>
     )
   }
 
-  const myPlayer = gameState?.players.find(p => p.userId === myUserId)
-  const isMyTurn = gameState && myPlayer && 
-    gameState.currentPlayerIndex === gameState.players.indexOf(myPlayer)
+  // 游戏界面
+  const myPlayer = getMyPlayer()
+  const canBet = gameState?.phase === 'betting'
+  const canPlay = isMyTurn()
+
+  console.log('[App] Current gameState:', gameState)
+  console.log('[App] Players:', gameState?.players)
+
+  // 直接显示游戏界面，不再有加载状态
+  // 如果gameState为null，显示一个友好的等待提示
+  const renderWaitingMessage = () => {
+    if (!gameState) {
+      return (
+        <div style={{
+          textAlign: 'center',
+          color: 'white',
+          padding: '40px',
+          fontSize: '18px'
+        }}>
+          <div style={{ marginBottom: '10px' }}>🎰</div>
+          <div>正在同步游戏状态...</div>
+          <div style={{ fontSize: '14px', color: '#ccc', marginTop: '10px' }}>
+            房间已连接，即将开始
+          </div>
+        </div>
+      )
+    }
+    
+    // 根据不同阶段显示提示
+    switch (gameState.phase) {
+      case 'waiting':
+        return (
+          <div style={{
+            textAlign: 'center',
+            color: 'white',
+            padding: '40px',
+            fontSize: '18px'
+          }}>
+            <div style={{ marginBottom: '10px' }}>⏳</div>
+            <div>等待更多玩家加入...</div>
+            <div style={{ fontSize: '14px', color: '#ccc', marginTop: '10px' }}>
+              当前 {gameState.players.length} 人在线
+            </div>
+          </div>
+        )
+      case 'betting':
+        return null // 显示正常的下注界面
+      case 'playing':
+      case 'dealer-turn':
+        if (!isMyTurn()) {
+          return (
+            <div style={{
+              textAlign: 'center',
+              color: 'white',
+              padding: '20px',
+              fontSize: '16px',
+              background: 'rgba(0,0,0,0.3)',
+              borderRadius: '10px',
+              margin: '20px 0'
+            }}>
+              <div style={{ marginBottom: '10px' }}>👀</div>
+              <div>游戏进行中，请等待本轮结束</div>
+              <div style={{ fontSize: '14px', color: '#ccc', marginTop: '10px' }}>
+                下一轮即可参与
+              </div>
+            </div>
+          )
+        }
+        return null
+      default:
+        return null
+    }
+  }
 
   return (
-    <Container>
-      <h1 style={{ color: 'white', textShadow: '2px 2px 4px rgba(0,0,0,0.5)' }}>
-        🎰 Blackjack 21点游戏
-      </h1>
-      
-      <Badge.Ribbon 
-        text={reconnecting ? '重连中...' : (connected ? '在线' : '离线')} 
-        color={reconnecting ? 'orange' : (connected ? 'green' : 'red')}
-      >
-        <ControlPanel title="游戏控制">
-          {!authenticated ? (
-            <Space.Compact style={{ width: '100%' }}>
-              <Input
-                placeholder="输入昵称"
-                value={nickname}
-                onChange={(e) => setNickname(e.target.value)}
-                onPressEnter={handleLogin}
+    <AppContainer>
+      <Header>
+        <Title>🎰 Blackjack</Title>
+        <Space>
+          {myPlayer && (
+            <>
+              <Statistic 
+                title="筹码" 
+                value={myPlayer.chips} 
+                valueStyle={{ color: '#ffd700', fontSize: '20px' }}
               />
-              <Button type="primary" onClick={handleLogin} disabled={!connected}>
-                登录
-              </Button>
-            </Space.Compact>
-          ) : !inRoom ? (
-            <Space direction="vertical" style={{ width: '100%' }}>
-              <Input
-                placeholder="房间ID"
-                value={roomId}
-                onChange={(e) => setRoomId(e.target.value)}
-              />
-              <Button type="primary" block onClick={handleJoinRoom}>
-                加入/创建房间
-              </Button>
-            </Space>
-          ) : (
-            <Space direction="vertical" style={{ width: '100%' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Statistic 
-                  title="我的筹码" 
-                  value={myPlayer?.chips || 0} 
-                  prefix="💰"
-                />
-                <Button 
-                  danger 
-                  size="small"
-                  onClick={handleLeaveRoom}
-                >
-                  退出房间
-                </Button>
+              <div style={{ color: 'white' }}>
+                {myPlayer.nickname}
               </div>
-              
-              {gameState?.phase === 'betting' && (
-                <div>
-                  <Space.Compact style={{ width: '100%', marginBottom: 8 }}>
-                    <Input
-                      type="number"
-                      value={betAmount}
-                      onChange={(e) => setBetAmount(Number(e.target.value))}
-                      min={gameState.minBet}
-                      max={gameState.maxBet}
-                      placeholder={`${gameState.minBet}-${gameState.maxBet}`}
-                    />
-                    <Button 
-                      type="primary" 
-                      onClick={handleBet}
-                      disabled={!betAmount || betAmount < gameState.minBet || betAmount > gameState.maxBet || betAmount > (myPlayer?.chips || 0)}
-                    >
-                      下注 {betAmount > 0 ? `(${betAmount})` : ''}
-                    </Button>
-                  </Space.Compact>
-                  {myPlayer && myPlayer.hands.length > 0 && myPlayer.hands[0].bet > 0 && (
-                    <div style={{ textAlign: 'center', color: '#52c41a', fontSize: '12px' }}>
-                      ✅ 已下注 {myPlayer.hands[0].bet} 筹码，等待其他玩家...
-                    </div>
-                  )}
-                </div>
-              )}
-              
-              {gameState?.phase === 'playing' && isMyTurn && (
-                <div>
-                  <Space style={{ width: '100%', marginBottom: 8 }}>
-                    <Button type="primary" onClick={handleHit} block size="large">
-                      🎴 要牌 (Hit)
-                    </Button>
-                    <Button onClick={handleStand} block size="large">
-                      ✋ 停牌 (Stand)
-                    </Button>
-                  </Space>
-                  <div style={{ textAlign: 'center', color: '#faad14', fontSize: '12px' }}>
-                    ⚡ 请在倒计时结束前选择操作
-                  </div>
-                </div>
-              )}
-              
-              {gameState?.phase === 'playing' && !isMyTurn && (
-                <div style={{ textAlign: 'center', color: '#722ed1', fontSize: '12px' }}>
-                  ⏳ 等待其他玩家行动...
-                </div>
-              )}
-              
-              {gameState && (
-                <GamePhaseIndicator gameState={gameState} isMyTurn={isMyTurn} myUserId={myUserId} />
-              )}
-            </Space>
+            </>
           )}
-        </ControlPanel>
-      </Badge.Ribbon>
+          <Button danger onClick={handleLeaveRoom}>退出游戏</Button>
+        </Space>
+      </Header>
 
-      {gameState && (
-        <GameTable>
-          <DealerArea>
-            <h2 style={{ color: 'white', marginBottom: 20 }}>
-              👤 庄家 {gameState.dealer.cards.length > 0 && `(${gameState.dealer.score})`}
+      <GameTable>
+        {gameState && (
+          <GamePhaseIndicator 
+            gameState={gameState} 
+            isMyTurn={canPlay}
+            myUserId={userId}
+          />
+        )}
+
+        {/* 等待消息 - 在没有游戏状态或等待阶段显示 */}
+        {renderWaitingMessage()}
+
+        {/* 庄家 */}
+        {gameState?.dealer && (
+          <DealerSection>
+            <h2 style={{ color: 'white', marginBottom: '15px' }}>
+              🤵 庄家 
+              {gameState.dealer.score > 0 && (
+                <span style={{ marginLeft: '10px' }}>
+                  (点数: {gameState.dealer.score})
+                </span>
+              )}
             </h2>
             <CardsDisplay>
-              {gameState.dealer.cards.map((card, index) => renderCard(card, index))}
+              {gameState.dealer.cards.map((card, idx) => renderCard(card))}
             </CardsDisplay>
-          </DealerArea>
+          </DealerSection>
+        )}
 
-          <PlayersArea>
-            {gameState.players.map((player, index) => {
-              const isCurrentPlayer = index === gameState.currentPlayerIndex
-              const isMe = player.userId === myUserId
-              
+        {/* 玩家区域 */}
+        {gameState?.players && gameState.players.length > 0 && (
+          <PlayersSection>
+            {gameState.players.map((player) => {
+              const isMe = player.userId === userId
+              const isActive = gameState.phase === 'playing' && 
+                             gameState.players[gameState.currentPlayerIndex]?.userId === player.userId
+
               return (
-                <PlayerBox 
+                <PlayerCard
                   key={player.userId}
-                  $isActive={isCurrentPlayer}
+                  $isActive={isActive}
+                  $isMe={isMe}
+                  title={
+                    <Space>
+                      <span>{player.nickname}</span>
+                      {isMe && <StatusBadge status="success" text="你" />}
+                      {isActive && <StatusBadge status="processing" text="进行中" />}
+                    </Space>
+                  }
+                  extra={`💰 ${player.chips}`}
                 >
-                  <div style={{ 
-                    color: 'white', 
-                    fontWeight: 'bold',
-                    marginBottom: 10,
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center'
-                  }}>
-                    <span>
-                      {isMe && '⭐ '}
-                      {isCurrentPlayer && gameState.phase === 'playing' && '👉 '}
-                      {player.nickname}
-                      {isCurrentPlayer && gameState.phase === 'playing' && (
-                        <span style={{ 
-                          marginLeft: '8px', 
-                          fontSize: '12px', 
-                          background: '#f5222d',
-                          padding: '2px 6px',
-                          borderRadius: '8px'
-                        }}>
-                          轮到你了！
-                        </span>
-                      )}
-                    </span>
-                    <span>💰 {player.chips}</span>
-                  </div>
-                  
-                  {player.hands.map((hand, handIndex) => (
-                    <div key={handIndex} style={{ marginBottom: 15 }}>
-                      <CardsDisplay>
-                        {hand.cards.map((card, cardIndex) => renderCard(card, cardIndex))}
-                      </CardsDisplay>
-                      <div style={{ color: 'white', textAlign: 'center' }}>
-                        <div>点数: {hand.score}</div>
-                        <div>下注: {hand.bet}</div>
-                        {hand.status && <Badge status="success" text={hand.status} />}
+                  {player.hands.map((hand, handIdx) => (
+                    <div key={handIdx} style={{ marginBottom: '15px' }}>
+                      <div style={{ color: 'white', marginBottom: '8px', textAlign: 'center' }}>
+                        点数: {hand.score} | 下注: {hand.bet}
+                        {hand.status && (
+                          <span style={{ 
+                            marginLeft: '8px', 
+                            color: hand.status === 'bust' ? '#f5222d' : 
+                                   hand.status === 'blackjack' ? '#ffd700' : '#52c41a'
+                          }}>
+                            ({hand.status})
+                          </span>
+                        )}
                       </div>
+                      <CardsDisplay>
+                        {hand.cards.map((card, cardIdx) => renderCard(card))}
+                      </CardsDisplay>
                     </div>
                   ))}
-                </PlayerBox>
+
+                  {/* 行动按钮 */}
+                  {isMe && (
+                    <ActionButtons>
+                      {canBet && (
+                        <>
+                          <BetInput
+                            type="number"
+                            value={betAmount}
+                            onChange={(e) => setBetAmount(Number(e.target.value))}
+                            min={gameState.minBet}
+                            max={gameState.maxBet}
+                            placeholder="下注金额"
+                          />
+                          <Button type="primary" onClick={handleBet}>
+                            下注
+                          </Button>
+                        </>
+                      )}
+                      
+                      {canPlay && (
+                        <>
+                          <Button type="primary" onClick={handleHit}>
+                            要牌 (Hit)
+                          </Button>
+                          <Button onClick={handleStand}>
+                            停牌 (Stand)
+                          </Button>
+                          {player.hands[0].cards.length === 2 && (
+                            <Button onClick={handleDouble}>
+                              加倍 (Double)
+                            </Button>
+                          )}
+                        </>
+                      )}
+                    </ActionButtons>
+                  )}
+                </PlayerCard>
               )
             })}
-          </PlayersArea>
-        </GameTable>
-      )}
-    </Container>
+          </PlayersSection>
+        )}
+      </GameTable>
+    </AppContainer>
   )
 }
 

@@ -1,0 +1,603 @@
+/**
+ * Client - 主客户端类
+ * 类似 Colyseus 的 Client API
+ */
+
+import { MessageId } from '@gw/core';
+import { Room, RoomOptions } from './Room.js';
+import type {
+  WsMessage,
+  AuthResponse,
+  CreateRoomResponse,
+  JoinRoomResponse,
+  JoinOrCreateResponse,
+  RoomListResponse,
+  AvailableRoom,
+} from './types.js';
+
+// WebSocket 类型兼容（支持浏览器和Node.js）
+type WebSocketType = typeof WebSocket;
+let WS: WebSocketType;
+
+// 检测环境并导入合适的WebSocket实现
+if (typeof WebSocket !== 'undefined') {
+  // 浏览器环境
+  WS = WebSocket;
+} else {
+  // Node.js环境
+  try {
+    WS = require('ws');
+  } catch (e) {
+    throw new Error(
+      '@gw/client requires "ws" package in Node.js environment. Install it with: npm install ws'
+    );
+  }
+}
+
+export interface ClientOptions {
+  /** Auto-reconnect on disconnect */
+  autoReconnect?: boolean;
+  /** Reconnect delay in milliseconds */
+  reconnectDelay?: number;
+  /** Maximum reconnect attempts */
+  maxReconnectAttempts?: number;
+  /** Request timeout in milliseconds */
+  requestTimeout?: number;
+  /** Heartbeat interval in milliseconds */
+  heartbeatInterval?: number;
+}
+
+export type ConnectionState = 
+  | 'disconnected' 
+  | 'connecting' 
+  | 'connected' 
+  | 'authenticated';
+
+const DEFAULT_OPTIONS: Required<ClientOptions> = {
+  autoReconnect: true,
+  reconnectDelay: 1000,
+  maxReconnectAttempts: 10,
+  requestTimeout: 10000,
+  heartbeatInterval: 20000,
+};
+
+/**
+ * Client 类 - Gateway-Worker 框架的客户端
+ * 
+ * @example
+ * ```typescript
+ * import { Client } from '@gw/client';
+ * 
+ * const client = new Client('ws://localhost:27100/ws');
+ * 
+ * // 连接并认证
+ * await client.auth('my-token');
+ * 
+ * // 加入或创建房间
+ * const room = await client.joinOrCreate<MyGameState>('poker', {
+ *   maxPlayers: 6
+ * });
+ * 
+ * // 监听状态变化
+ * room.onStateChange((state) => {
+ *   console.log('State:', state);
+ * });
+ * 
+ * // 发送消息
+ * room.send('player_action', { action: 'fold' });
+ * ```
+ */
+export class Client {
+  private ws: WebSocket | null = null;
+  private options: Required<ClientOptions>;
+  private pendingRequests = new Map<string, { 
+    resolve: (value: unknown) => void; 
+    reject: (error: Error) => void;
+    timer: ReturnType<typeof setTimeout>;
+  }>();
+  private reqCounter = 0;
+  private reconnectAttempts = 0;
+  private heartbeatTimer: ReturnType<typeof setTimeout> | null = null;
+  
+  private _state: ConnectionState = 'disconnected';
+  private _userId: string | null = null;
+  private _rooms = new Map<string, Room>();
+  
+  private stateListeners: Set<(state: ConnectionState) => void> = new Set();
+  
+  constructor(
+    private url: string,
+    options: ClientOptions = {}
+  ) {
+    this.options = { ...DEFAULT_OPTIONS, ...options };
+  }
+  
+  // ============ State Getters ============
+  
+  get state(): ConnectionState { 
+    return this._state; 
+  }
+  
+  get userId(): string | null { 
+    return this._userId; 
+  }
+  
+  get isConnected(): boolean { 
+    return this._state !== 'disconnected' && this._state !== 'connecting'; 
+  }
+  
+  get isAuthenticated(): boolean {
+    return this._state === 'authenticated';
+  }
+  
+  // ============ Connection & Authentication ============
+  
+  /**
+   * 连接到服务器
+   */
+  async connect(): Promise<void> {
+    return new Promise((resolve, reject) => {
+      if (this.ws) {
+        this.disconnect();
+      }
+      
+      this.setState('connecting');
+      
+      try {
+        this.ws = new WS(this.url) as any;
+      } catch (error) {
+        reject(error);
+        return;
+      }
+      
+      const ws = this.ws!; // 保存引用避免null检查
+      
+      ws.onopen = () => {
+        this.reconnectAttempts = 0;
+        this.setState('connected');
+        this.startHeartbeat();
+        resolve();
+      };
+      
+      ws.onclose = (event: any) => {
+        this.handleDisconnect(event.code, event.reason);
+      };
+      
+      ws.onerror = () => {
+        reject(new Error('WebSocket connection failed'));
+      };
+      
+      ws.onmessage = (event: any) => {
+        this.handleMessage(event.data as string);
+      };
+    });
+  }
+  
+  /**
+   * 认证（连接 + 认证一步完成）
+   */
+  async auth(token: string): Promise<void> {
+    if (this._state === 'disconnected') {
+      await this.connect();
+    }
+    
+    const response = await this.request<{ 
+      success: boolean; 
+      userId?: string; 
+      error?: string;
+    }>(MessageId.AUTH_REQ, { token });
+    
+    if (response.success && response.userId) {
+      this._userId = response.userId;
+      this.setState('authenticated');
+    } else {
+      throw new Error(response.error || 'Authentication failed');
+    }
+  }
+  
+  /**
+   * 断开连接
+   */
+  disconnect(): void {
+    this.stopHeartbeat();
+    
+    if (this.ws) {
+      this.ws.close(1000, 'Client disconnect');
+      this.ws = null;
+    }
+    
+    this.cleanupPendingRequests();
+    this.setState('disconnected');
+    
+    // 触发所有房间的离开事件
+    this._rooms.forEach(room => {
+      room.handleMessage(MessageId.ROOM_CLOSING, { reason: 'client_disconnect' });
+    });
+    this._rooms.clear();
+  }
+  
+  // ============ Room Operations ============
+  
+  /**
+   * 创建房间
+   */
+  async create<State = any>(
+    roomName: string, 
+    options: RoomOptions = {}
+  ): Promise<Room<State>> {
+    if (!this.isAuthenticated) {
+      throw new Error('Not authenticated');
+    }
+    
+    const response = await this.request<{ 
+      success: boolean;
+      roomInfo?: { roomId: string; [key: string]: any };
+      error?: string;
+    }>(MessageId.CREATE_ROOM_REQ, { 
+      gameType: roomName,
+      ...options 
+    });
+    
+    if (response.success && response.roomInfo?.roomId) {
+      const room = new Room<State>(
+        this, 
+        response.roomInfo.roomId, 
+        roomName, 
+        this._userId!
+      );
+      
+      this._rooms.set(response.roomInfo.roomId, room);
+      return room;
+    } else {
+      throw new Error(response.error || 'Failed to create room');
+    }
+  }
+  
+  /**
+   * 加入房间
+   */
+  async join<State = any>(
+    roomId: string, 
+    options: RoomOptions = {}
+  ): Promise<Room<State>> {
+    if (!this.isAuthenticated) {
+      throw new Error('Not authenticated');
+    }
+    
+    const response = await this.request<{ 
+      success: boolean;
+      error?: string;
+    }>(MessageId.JOIN_ROOM_REQ, { 
+      roomId, 
+      options 
+    });
+    
+    if (response.success) {
+      const room = new Room<State>(
+        this, 
+        roomId, 
+        'unknown', // 可以从响应中获取
+        this._userId!
+      );
+      
+      this._rooms.set(roomId, room);
+      return room;
+    } else {
+      throw new Error(response.error || 'Failed to join room');
+    }
+  }
+  
+  /**
+   * 加入或创建房间（推荐使用）
+   */
+  async joinOrCreate<State = any>(
+    roomName: string, 
+    options: RoomOptions = {}
+  ): Promise<Room<State>> {
+    if (!this.isAuthenticated) {
+      throw new Error('Not authenticated');
+    }
+    
+    const response = await this.request<{ 
+      success: boolean;
+      roomInfo?: { roomId: string; [key: string]: any };
+      created?: boolean;
+      error?: string;
+    }>(MessageId.JOIN_OR_CREATE_REQ, { 
+      roomId: options.roomId || `${roomName}_${Date.now()}`,
+      gameType: roomName,
+      ...options 
+    });
+    
+    if (response.success && response.roomInfo?.roomId) {
+      const room = new Room<State>(
+        this, 
+        response.roomInfo.roomId, 
+        roomName, 
+        this._userId!
+      );
+      
+      this._rooms.set(response.roomInfo.roomId, room);
+      return room;
+    } else {
+      throw new Error(response.error || 'Failed to join or create room');
+    }
+  }
+  
+  /**
+   * 根据条件加入房间
+   */
+  async joinBy<State = any>(
+    roomName: string, 
+    criteria: Record<string, unknown> = {}
+  ): Promise<Room<State>> {
+    // 可以扩展为支持查询房间列表
+    return this.joinOrCreate<State>(roomName, criteria);
+  }
+  
+  /**
+   * 获取房间列表（需要后端支持）
+   */
+  async getAvailableRooms(roomName?: string): Promise<any[]> {
+    const response = await this.request<{ 
+      rooms: any[];
+    }>(MessageId.ROOM_LIST_REQ, { gameType: roomName });
+    
+    return response.rooms || [];
+  }
+  
+  /**
+   * 重新连接到房间（断线重连）
+   */
+  async reconnect<State = any>(
+    roomId: string, 
+    sessionId: string
+  ): Promise<Room<State>> {
+    // TODO: 实现重连逻辑
+    throw new Error('Reconnect not implemented yet');
+  }
+  
+  /**
+   * 移除房间引用（内部使用）
+   */
+  removeRoom(roomId: string): void {
+    const room = this._rooms.get(roomId);
+    if (room) {
+      room.dispose();
+      this._rooms.delete(roomId);
+    }
+  }
+  
+  /**
+   * 获取当前所有房间
+   */
+  getRooms(): Room[] {
+    return Array.from(this._rooms.values());
+  }
+  
+  // ============ Low-level Messaging ============
+  
+  /**
+   * 发送消息（不等待响应）
+   */
+  send(msgId: number, payload: unknown = {}): void {
+    if (!this.ws || this.ws.readyState !== 1) { // 1 = OPEN
+      throw new Error('Not connected');
+    }
+    
+    const message: WsMessage = { msgId, payload };
+    this.ws.send(JSON.stringify(message));
+  }
+  
+  /**
+   * 发送请求并等待响应
+   */
+  request<T>(msgId: number, payload: unknown = {}): Promise<T> {
+    return new Promise((resolve, reject) => {
+      if (!this.ws || this.ws.readyState !== 1) { // 1 = OPEN
+        reject(new Error('Not connected'));
+        return;
+      }
+      
+      const reqId = `req_${++this.reqCounter}`;
+      const message: WsMessage = { msgId, payload, reqId };
+      
+      // 计算响应msgId（请求msgId+1）
+      const responseMsgId = msgId + 1;
+      
+      const timer = setTimeout(() => {
+        this.pendingRequests.delete(reqId);
+        this.pendingRequests.delete(`msg_${responseMsgId}`);
+        reject(new Error('Request timeout'));
+      }, this.options.requestTimeout);
+      
+      // 同时注册两种匹配方式
+      const resolver = {
+        resolve: (value: any) => resolve(value as T),
+        reject,
+        timer,
+      };
+      
+      this.pendingRequests.set(reqId, resolver);
+      // 注册msgId匹配，用于不返回reqId的服务器
+      // 存储响应msgId作为key
+      this.pendingRequests.set(`msg_${responseMsgId}`, resolver);
+      
+      this.ws.send(JSON.stringify(message));
+    });
+  }
+  
+  // ============ Event Handling ============
+  
+  /**
+   * 监听连接状态变化
+   */
+  onStateChange(listener: (state: ConnectionState) => void): () => void {
+    this.stateListeners.add(listener);
+    return () => this.stateListeners.delete(listener);
+  }
+  
+  // ============ Private Methods ============
+  
+  private setState(state: ConnectionState): void {
+    this._state = state;
+    this.stateListeners.forEach(listener => {
+      try {
+        listener(state);
+      } catch (e) {
+        console.error('[Client] Error in state listener:', e);
+      }
+    });
+  }
+  
+  private handleMessage(data: string): void {
+    try {
+      const message = JSON.parse(data) as WsMessage;
+      
+      // 处理请求响应（通过reqId匹配）
+      if (message.reqId && this.pendingRequests.has(message.reqId)) {
+        const pending = this.pendingRequests.get(message.reqId)!;
+        this.pendingRequests.delete(message.reqId);
+        clearTimeout(pending.timer);
+        pending.resolve(message.payload);
+        return;
+      }
+      
+      // 处理响应消息（通过msgId匹配，用于不返回reqId的服务器）
+      // AUTH_REQ(1001) -> AUTH_RES(1002)
+      // CREATE_ROOM_REQ(2001) -> CREATE_ROOM_RES(2002)
+      if (this.isResponseMessage(message.msgId)) {
+        const reqKey = `msg_${message.msgId}`;
+        if (this.pendingRequests.has(reqKey)) {
+          const pending = this.pendingRequests.get(reqKey)!;
+          this.pendingRequests.delete(reqKey);
+          clearTimeout(pending.timer);
+          pending.resolve(message.payload);
+          return;
+        }
+      }
+      
+      // 处理心跳
+      if (message.msgId === MessageId.HEARTBEAT) {
+        this.send(MessageId.HEARTBEAT_ACK, {});
+        return;
+      }
+      
+      if (message.msgId === MessageId.HEARTBEAT_ACK) {
+        return;
+      }
+      
+      // 路由到房间处理
+      this.routeToRoom(message.msgId, message.payload);
+      
+    } catch (e) {
+      console.error('[Client] Failed to parse message:', e);
+    }
+  }
+  
+  /**
+   * 检查是否为响应消息
+   */
+  private isResponseMessage(msgId: number): boolean {
+    // 响应消息ID通常是请求ID+1
+    // 例如: AUTH_REQ(1001) -> AUTH_RES(1002)
+    const responseMsgIds = [
+      MessageId.AUTH_RES,
+      MessageId.CREATE_ROOM_RES,
+      MessageId.JOIN_ROOM_RES,
+      MessageId.JOIN_OR_CREATE_RES,
+      MessageId.LEAVE_ROOM_RES,
+      MessageId.ROOM_LIST_RES,
+    ];
+    return responseMsgIds.includes(msgId);
+  }
+  
+  private routeToRoom(msgId: number, payload: any): void {
+    // 如果payload包含roomId，路由到特定房间
+    if (payload && typeof payload === 'object' && 'roomId' in payload) {
+      const room = this._rooms.get(payload.roomId);
+      if (room) {
+        room.handleMessage(msgId, payload);
+        return;
+      }
+    }
+    
+    // 否则广播到所有房间（仅针对特定消息类型）
+    if (this._rooms.size === 1) {
+      // 如果只有一个房间，直接路由
+      const [room] = this._rooms.values();
+      room.handleMessage(msgId, payload);
+    } else if (this._rooms.size > 1) {
+      // 多个房间时，只广播特定消息
+      const broadcastMessages = [
+        MessageId.STATE_FULL,
+        MessageId.STATE_DELTA,
+        MessageId.PLAYER_JOINED,
+        MessageId.PLAYER_LEFT,
+      ];
+      
+      if (broadcastMessages.includes(msgId)) {
+        this._rooms.forEach(room => {
+          room.handleMessage(msgId, payload);
+        });
+      }
+    }
+  }
+  
+  private handleDisconnect(code: number, reason: string): void {
+    this.stopHeartbeat();
+    this.cleanupPendingRequests();
+    
+    const wasAuthenticated = this._state === 'authenticated';
+    this.setState('disconnected');
+    
+    // 通知所有房间
+    this._rooms.forEach(room => {
+      room.handleMessage(MessageId.ROOM_CLOSING, { 
+        reason: 'disconnect',
+        code,
+        message: reason 
+      });
+    });
+    
+    // 自动重连
+    if (
+      wasAuthenticated &&
+      this.options.autoReconnect && 
+      this.reconnectAttempts < this.options.maxReconnectAttempts
+    ) {
+      this.reconnectAttempts++;
+      const delay = this.options.reconnectDelay * this.reconnectAttempts;
+      console.log(`[Client] Reconnecting in ${delay}ms (attempt ${this.reconnectAttempts})`);
+      
+      setTimeout(() => {
+        this.connect().catch(() => {});
+      }, delay);
+    }
+  }
+  
+  private cleanupPendingRequests(): void {
+    this.pendingRequests.forEach(pending => {
+      clearTimeout(pending.timer);
+      pending.reject(new Error('Connection closed'));
+    });
+    this.pendingRequests.clear();
+  }
+  
+  private startHeartbeat(): void {
+    this.stopHeartbeat();
+    
+    this.heartbeatTimer = setInterval(() => {
+      if (this.ws && this.ws.readyState === 1) { // 1 = OPEN
+        this.send(MessageId.HEARTBEAT, { timestamp: Date.now() });
+      }
+    }, this.options.heartbeatInterval);
+  }
+  
+  private stopHeartbeat(): void {
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+  }
+}
