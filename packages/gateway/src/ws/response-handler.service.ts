@@ -88,7 +88,11 @@ export class ResponseHandlerService implements OnModuleInit {
 
           // 只处理本Gateway上的连接
           if (member.gatewayId === this.configService.gatewayId) {
-            this.connectionService.send(member.connectionId, msgId, payload);
+            // 在payload中注入roomId，让客户端知道消息来自哪个房间
+            const payloadWithRoom = typeof payload === 'object' && payload !== null
+              ? { ...payload, roomId }
+              : payload;
+            this.connectionService.send(member.connectionId, msgId, payloadWithRoom);
           }
         } catch {
           this.logger.error(`Failed to parse member data: ${memberData}`);
@@ -203,31 +207,39 @@ export class ResponseHandlerService implements OnModuleInit {
 
   /**
    * 处理用户加入房间通知
+   * 
+   * 多房间模式：将房间添加到连接的房间集合
    */
   private handleUserJoinedRoom(message: WorkerToGatewayMessage): void {
     const { connectionId, roomId } = message;
 
     if (connectionId && roomId) {
-      this.connectionService.setRoom(connectionId, roomId);
+      this.connectionService.addRoom(connectionId, roomId);
       this.logger.log(`User joined room: ${roomId}, connection: ${connectionId}`);
     }
   }
 
   /**
    * 处理用户离开房间通知
+   * 
+   * 多房间模式：从连接的房间集合中移除指定房间
    */
   private handleUserLeftRoom(message: WorkerToGatewayMessage): void {
-    const { connectionId, reason } = message;
+    const { connectionId, roomId, reason } = message;
 
     if (connectionId) {
       const connection = this.connectionService.getConnection(connectionId);
       if (connection) {
-        this.connectionService.setRoom(connectionId, undefined);
-        this.logger.log(`User left room, connection: ${connectionId}, reason: ${reason}`);
+        // 移除指定房间
+        if (roomId) {
+          this.connectionService.removeRoom(connectionId, roomId);
+          this.logger.log(`User left room: ${roomId}, connection: ${connectionId}, reason: ${reason}`);
+        }
 
         // 如果是房间关闭导致的，通知客户端
         if (reason === 'room-disposed') {
           this.connectionService.send(connectionId, MessageId.ROOM_CLOSING, {
+            roomId,
             reason: 'disposed',
           });
         }

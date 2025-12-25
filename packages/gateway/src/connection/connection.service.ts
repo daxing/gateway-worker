@@ -21,6 +21,7 @@ export class ConnectionService {
     const connection: Connection = {
       id,
       status: 'connected',
+      rooms: new Set<string>(),  // 初始化空房间集合
       lastActivity: now,
       createdAt: now,
     };
@@ -76,14 +77,71 @@ export class ConnectionService {
   }
 
   /**
-   * 设置连接的房间
+   * 添加房间到连接（支持多房间）
+   */
+  addRoom(connectionId: string, roomId: string): void {
+    const conn = this.connections.get(connectionId);
+    if (conn) {
+      conn.rooms.add(roomId);
+      // 兼容旧代码：currentRoom 指向最新加入的房间
+      conn.currentRoom = roomId;
+      conn.status = 'in-room';
+      conn.lastActivity = Date.now();
+      this.logger.debug(`Connection ${connectionId} joined room ${roomId}, rooms: [${[...conn.rooms].join(', ')}]`);
+    }
+  }
+
+  /**
+   * 从连接移除房间
+   */
+  removeRoom(connectionId: string, roomId: string): void {
+    const conn = this.connections.get(connectionId);
+    if (conn) {
+      conn.rooms.delete(roomId);
+      // 更新 currentRoom：如果还有其他房间，指向第一个；否则清空
+      if (conn.rooms.size > 0) {
+        conn.currentRoom = [...conn.rooms][0];
+      } else {
+        conn.currentRoom = undefined;
+        conn.status = 'identified';
+      }
+      conn.lastActivity = Date.now();
+      this.logger.debug(`Connection ${connectionId} left room ${roomId}, rooms: [${[...conn.rooms].join(', ')}]`);
+    }
+  }
+
+  /**
+   * 检查连接是否在指定房间
+   */
+  isInRoom(connectionId: string, roomId: string): boolean {
+    const conn = this.connections.get(connectionId);
+    return conn?.rooms.has(roomId) ?? false;
+  }
+
+  /**
+   * 获取连接所在的所有房间
+   */
+  getRooms(connectionId: string): string[] {
+    const conn = this.connections.get(connectionId);
+    return conn ? [...conn.rooms] : [];
+  }
+
+  /**
+   * 设置连接的房间（兼容旧代码，推荐使用 addRoom/removeRoom）
+   * @deprecated 使用 addRoom/removeRoom 代替
    */
   setRoom(connectionId: string, roomId: string | undefined): void {
     const conn = this.connections.get(connectionId);
     if (conn) {
-      conn.currentRoom = roomId;
-      conn.status = roomId ? 'in-room' : 'identified';
-      conn.lastActivity = Date.now();
+      if (roomId) {
+        this.addRoom(connectionId, roomId);
+      } else {
+        // 清空所有房间
+        conn.rooms.clear();
+        conn.currentRoom = undefined;
+        conn.status = 'identified';
+        conn.lastActivity = Date.now();
+      }
     }
   }
 

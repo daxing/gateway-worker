@@ -60,16 +60,30 @@ export class MessageRouterService {
 
     // 房间管理消息
     if (isRoomManagementMessage(msgId)) {
-      await this.handleRoomManagement(connection, msgId, payload);
+      await this.handleRoomManagement(connection, msgId, payload, message.roomId);
       return;
     }
 
     // 游戏逻辑消息：转发到Worker
-    if (connection.currentRoom) {
-      await this.forwardToWorker(connection, msgId, payload);
-    } else {
-      this.sendError(connection.id, 'NOT_IN_ROOM');
+    // 多房间模式：必须指定 roomId
+    // 单房间兼容：如果只在一个房间，可以不指定
+    this.logger.debug(`[GameMsg] msgId=${msgId}, message.roomId=${message.roomId}, connection.rooms.size=${connection.rooms?.size}, rooms=[${connection.rooms ? [...connection.rooms].join(',') : 'undefined'}]`);
+    
+    const targetRoomId = message.roomId || (connection.rooms?.size === 1 ? [...connection.rooms][0] : undefined);
+    
+    if (!targetRoomId) {
+      this.logger.warn(`[GameMsg] ROOM_ID_REQUIRED: msgId=${msgId}`);
+      this.sendError(connection.id, 'ROOM_ID_REQUIRED');
+      return;
     }
+    
+    if (!connection.rooms?.has(targetRoomId)) {
+      this.logger.warn(`[GameMsg] NOT_IN_ROOM: targetRoomId=${targetRoomId}, rooms=[${connection.rooms ? [...connection.rooms].join(',') : 'undefined'}]`);
+      this.sendError(connection.id, 'NOT_IN_ROOM');
+      return;
+    }
+    
+    await this.forwardToWorker(connection, msgId, payload, targetRoomId);
   }
 
   /**
@@ -131,6 +145,7 @@ export class MessageRouterService {
     connection: Connection,
     msgId: number,
     payload: unknown,
+    roomId?: string,
   ): Promise<void> {
     switch (msgId) {
       case MessageId.CREATE_ROOM_REQ:
@@ -140,7 +155,7 @@ export class MessageRouterService {
         await this.handleJoinRoom(connection, payload);
         break;
       case MessageId.LEAVE_ROOM_REQ:
-        await this.handleLeaveRoom(connection);
+        await this.handleLeaveRoom(connection, payload, roomId);
         break;
       case MessageId.JOIN_OR_CREATE_REQ:
         await this.handleJoinOrCreate(connection, payload);
@@ -253,9 +268,25 @@ export class MessageRouterService {
 
   /**
    * 离开房间
+   * 
+   * 多房间模式：需要指定要离开的 roomId
+   * 单房间兼容：如果只在一个房间，可以不指定
    */
-  private async handleLeaveRoom(connection: Connection): Promise<void> {
-    if (!connection.currentRoom) {
+  private async handleLeaveRoom(connection: Connection, payload: unknown, messageRoomId?: string): Promise<void> {
+    // 从 payload 或 message.roomId 获取要离开的房间
+    const payloadRoomId = (payload as { roomId?: string })?.roomId;
+    const targetRoomId = payloadRoomId || messageRoomId || 
+      (connection.rooms.size === 1 ? [...connection.rooms][0] : undefined);
+    
+    if (!targetRoomId) {
+      this.connectionService.send(connection.id, MessageId.LEAVE_ROOM_RES, {
+        success: false,
+        error: 'ROOM_ID_REQUIRED',
+      });
+      return;
+    }
+
+    if (!connection.rooms.has(targetRoomId)) {
       this.connectionService.send(connection.id, MessageId.LEAVE_ROOM_RES, {
         success: false,
         error: 'NOT_IN_ROOM',
@@ -263,8 +294,7 @@ export class MessageRouterService {
       return;
     }
 
-    const roomId = connection.currentRoom;
-    const workerId = await this.redisService.client.get(RedisKeys.roomWorker(roomId));
+    const workerId = await this.redisService.client.get(RedisKeys.roomWorker(targetRoomId));
 
     if (workerId) {
       const message: GatewayToWorkerMessage = {
@@ -273,9 +303,9 @@ export class MessageRouterService {
         gatewayId: this.configService.gatewayId,
         connectionId: connection.id,
         userId: connection.userId,
-        roomId,
+        roomId: targetRoomId,
         msgId: MessageId.LEAVE_ROOM_REQ,
-        payload: { roomId },
+        payload: { roomId: targetRoomId },
         timestamp: Date.now(),
       };
 
@@ -285,13 +315,18 @@ export class MessageRouterService {
 
   /**
    * 转发消息到Worker
+   * 
+   * @param connection 连接
+   * @param msgId 消息ID
+   * @param payload 消息内容
+   * @param roomId 目标房间ID
    */
   private async forwardToWorker(
     connection: Connection,
     msgId: number,
     payload: unknown,
+    roomId: string,
   ): Promise<void> {
-    const roomId = connection.currentRoom!;
     const workerId = await this.redisService.client.get(RedisKeys.roomWorker(roomId));
 
     if (!workerId) {

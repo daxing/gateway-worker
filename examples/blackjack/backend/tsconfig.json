@@ -9,12 +9,15 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
     "baseUrl": ".",
     "paths": {
       "@gw/core": ["../../../packages/core/src"],
       "@gw/gateway": ["../../../packages/gateway/src"],
       "@gw/worker": ["../../../packages/worker/src"],
-      "@gw/client": ["../../../packages/client/src"]
+      "@gw/client": ["../../../packages/client/src"],
+      "@gw/state": ["../../../packages/state/src"]
     }
   },
   "include": ["src/**/*"],

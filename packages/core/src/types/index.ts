@@ -10,11 +10,17 @@ export type ConnectionStatus =
 
 /**
  * Gateway端连接结构
+ * 
+ * 支持单连接多房间：一个用户可以同时在多个房间中
+ * 典型场景：用户在大厅(lobby)的同时进入游戏房间
  */
 export interface Connection {
   id: string;
   userId?: string;
+  /** @deprecated 使用 rooms 代替 */
   currentRoom?: string;
+  /** 当前所在的所有房间 */
+  rooms: Set<string>;
   status: ConnectionStatus;
   lastActivity: number;
   createdAt: number;

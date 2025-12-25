@@ -3,109 +3,130 @@
  * 演示如何使用 @gw/state 进行状态同步
  */
 
-import { GameRoom } from '@gw/worker';
+import { GameRoom, ClientProxy } from '@gw/worker';
 import { MessageId } from '@gw/core';
-import { BlackjackState, PlayerState, Card, PlayerHand } from './blackjack-state.js';
+import { BlackjackState, PlayerState, Card, PlayerHand } from './blackjack-state';
+import { BlackjackMessageId } from './types';
 
 export class BlackjackRoomWithState extends GameRoom<BlackjackState> {
   private deck: Card[] = [];
   
-  constructor() {
-    super();
+  constructor(
+    roomId: string,
+    gameType: string,
+    maxPlayers: number,
+    config: Record<string, unknown> = {},
+  ) {
+    super(roomId, gameType, maxPlayers, config);
     // 创建状态实例（会自动开始追踪）
     this.state = new BlackjackState();
     this.state.minBet = 10;
     this.state.maxBet = 500;
   }
   
-  onCreate(options: any) {
+  async onCreate(options: Record<string, unknown>): Promise<void> {
     console.log('[Blackjack] Room created with options:', options);
     
     this.initializeDeck();
-    this.state.phase = 'waiting';
-    this.state.round = 0;
+    this.state!.phase = 'waiting';
+    this.state!.round = 0;
     
     // 设置定时同步（每50ms发送增量更新）
     this.setStateSyncInterval(50);
   }
-  
-  onJoin(sessionId: string, options: any) {
-    console.log('[Blackjack] Player joined:', sessionId, options);
+
+  async onJoin(client: ClientProxy, options: Record<string, unknown>): Promise<void> {
+    console.log('[Blackjack] Player joined:', client.userId, options);
     
     // 创建玩家状态
     const player = new PlayerState();
-    player.id = sessionId;
-    player.name = options.name || `Player${this.clients.size}`;
+    player.id = client.userId;
+    player.name = (options.name as string) || `Player${this.players.size}`;
     player.chips = 1000;
     player.status = 'waiting';
+    player.isConnected = true;
     
     // 添加到状态（自动追踪）
-    this.state.players.set(sessionId, player);
+    this.state!.players.set(client.userId, player);
     
-    // 发送完整状态给新玩家
-    this.send(sessionId, MessageId.STATE_FULL, {
-      state: this.state.toJSON(),
-    });
+    // 发送完整状态给新玩家（使用 GameRoom 的方法）
+    await this.sendFullState(client.userId);
     
     // 检查是否可以开始游戏
-    if (this.clients.size >= 1 && this.state.phase === 'waiting') {
+    if (this.players.size >= 1 && this.state!.phase === 'waiting') {
       this.startBettingPhase();
     }
   }
   
-  onLeave(sessionId: string, consented: boolean) {
-    console.log('[Blackjack] Player left:', sessionId, consented);
+  async onLeave(client: ClientProxy, reason: string): Promise<void> {
+    console.log('[Blackjack] Player left:', client.userId, reason);
     
     // 标记玩家断线
-    const player = this.state.players.get(sessionId);
+    const player = this.state!.players.get(client.userId);
     if (player) {
       player.isConnected = false;
     }
     
-    // 如果所有玩家都离开了，重置游戏
-    if (this.clients.size === 0) {
-      this.state.phase = 'waiting';
-      this.state.players.clear();
+    // 如果所有玩家都断线，重置游戏
+    const hasConnected = Array.from(this.state!.players.values()).some(p => p.isConnected);
+    if (!hasConnected) {
+      this.state!.phase = 'waiting';
+      this.state!.round = 0;
     }
   }
   
-  onMessage(sessionId: string, msgId: number, payload: any) {
-    const player = this.state.players.get(sessionId);
-    if (!player) return;
+  async onMessage(client: ClientProxy, msgId: number, payload: any): Promise<void> {
+    console.log('[BlackjackRoom] onMessage:', { userId: client.userId, msgId, payload });
+    
+    const player = this.state!.players.get(client.userId);
+    if (!player) {
+      console.log('[BlackjackRoom] Player not found:', client.userId);
+      return;
+    }
     
     switch (msgId) {
-      case 1000: // PLACE_BET
-        this.handlePlaceBet(sessionId, player, payload.amount);
+      case BlackjackMessageId.GET_STATE:
+        // 客户端请求完整状态，发送全量状态
+        console.log('[BlackjackRoom] Client requested state:', client.userId);
+        this.sendFullState(client.userId);
         break;
-        
-      case 1001: // HIT
-        this.handleHit(sessionId, player);
+      case BlackjackMessageId.BET:
+        console.log('[BlackjackRoom] Processing BET:', payload.amount);
+        this.handlePlaceBet(client.userId, player, payload.amount);
         break;
-        
-      case 1002: // STAND
-        this.handleStand(sessionId, player);
+      case BlackjackMessageId.HIT:
+        this.handleHit(client.userId, player);
         break;
-        
-      case 1003: // DOUBLE
-        this.handleDouble(sessionId, player);
+      case BlackjackMessageId.STAND:
+        this.handleStand(client.userId, player);
         break;
-        
-      case 1004: // SPLIT
-        this.handleSplit(sessionId, player);
+      case BlackjackMessageId.DOUBLE:
+        this.handleDouble(client.userId, player);
         break;
+      case BlackjackMessageId.SPLIT:
+        this.handleSplit(client.userId, player);
+        break;
+      default:
+        console.log('[BlackjackRoom] Unknown message ID:', msgId);
     }
+  }
+  
+  async onDispose(): Promise<void> {
+    console.log('[Blackjack] Room disposing:', this.roomId);
+    // 清理资源
+    this.deck = [];
   }
   
   /**
    * 开始下注阶段
    */
   private startBettingPhase() {
-    this.state.phase = 'betting';
-    this.state.round++;
-    this.state.betTimer = 30;
+    this.state!.phase = 'betting';
+    this.state!.round++;
+    this.state!.betTimer = 30;
     
     // 重置所有玩家
-    this.state.players.forEach(player => {
+    this.state!.players.forEach(player => {
       player.status = 'waiting';
       player.bet = 0;
       player.hands = [];
@@ -113,24 +134,24 @@ export class BlackjackRoomWithState extends GameRoom<BlackjackState> {
     });
     
     // 重置庄家
-    this.state.dealer.cards = [];
-    this.state.dealer.total = 0;
-    this.state.dealer.busted = false;
+    this.state!.dealer.cards = [];
+    this.state!.dealer.total = 0;
+    this.state!.dealer.busted = false;
     
-    console.log('[Blackjack] Betting phase started, round', this.state.round);
+    console.log('[Blackjack] Betting phase started, round', this.state!.round);
   }
   
   /**
    * 处理下注
    */
   private handlePlaceBet(sessionId: string, player: PlayerState, amount: number) {
-    if (this.state.phase !== 'betting') {
+    if (this.state!.phase !== 'betting') {
       this.sendError(sessionId, 'Not in betting phase');
       return;
     }
     
-    if (amount < this.state.minBet || amount > this.state.maxBet) {
-      this.sendError(sessionId, `Bet must be between ${this.state.minBet} and ${this.state.maxBet}`);
+    if (amount < this.state!.minBet || amount > this.state!.maxBet) {
+      this.sendError(sessionId, `Bet must be between ${this.state!.minBet} and ${this.state!.maxBet}`);
       return;
     }
     
@@ -146,7 +167,7 @@ export class BlackjackRoomWithState extends GameRoom<BlackjackState> {
     player.status = 'ready';
     
     // 检查是否所有玩家都已下注
-    const allReady = Array.from(this.state.players.values())
+    const allReady = Array.from(this.state!.players.values())
       .filter(p => p.isConnected)
       .every(p => p.isReady);
     
@@ -159,10 +180,10 @@ export class BlackjackRoomWithState extends GameRoom<BlackjackState> {
    * 发牌阶段
    */
   private startDealingPhase() {
-    this.state.phase = 'dealing';
+    this.state!.phase = 'dealing';
     
     // 给每个玩家发两张牌
-    this.state.players.forEach(player => {
+    this.state!.players.forEach(player => {
       if (!player.isConnected) return;
       
       const hand = new PlayerHand();
@@ -174,9 +195,9 @@ export class BlackjackRoomWithState extends GameRoom<BlackjackState> {
     });
     
     // 给庄家发两张牌（第二张隐藏）
-    this.state.dealer.cards = [this.drawCard(), this.drawCard()];
-    this.state.dealer.total = this.calculateTotal([this.state.dealer.cards[0]]);
-    this.state.dealer.hiddenCardIndex = 1;
+    this.state!.dealer.cards = [this.drawCard(), this.drawCard()];
+    this.state!.dealer.total = this.calculateTotal([this.state!.dealer.cards[0]]);
+    this.state!.dealer.hiddenCardIndex = 1;
     
     // 开始玩家操作阶段
     this.startPlayingPhase();
@@ -186,15 +207,15 @@ export class BlackjackRoomWithState extends GameRoom<BlackjackState> {
    * 玩家操作阶段
    */
   private startPlayingPhase() {
-    this.state.phase = 'playing';
+    this.state!.phase = 'playing';
     
     // 找到第一个需要操作的玩家
-    const activePlayers = Array.from(this.state.players.values())
+    const activePlayers = Array.from(this.state!.players.values())
       .filter(p => p.isConnected && p.status === 'playing');
     
     if (activePlayers.length > 0) {
-      this.state.currentPlayerId = activePlayers[0].id;
-      this.state.actionTimer = 30;
+      this.state!.currentPlayerId = activePlayers[0].id;
+      this.state!.actionTimer = 30;
     } else {
       this.startDealerTurn();
     }
@@ -204,7 +225,7 @@ export class BlackjackRoomWithState extends GameRoom<BlackjackState> {
    * 处理要牌
    */
   private handleHit(sessionId: string, player: PlayerState) {
-    if (this.state.phase !== 'playing' || this.state.currentPlayerId !== sessionId) {
+    if (this.state!.phase !== 'playing' || this.state!.currentPlayerId !== sessionId) {
       return;
     }
     
@@ -223,7 +244,7 @@ export class BlackjackRoomWithState extends GameRoom<BlackjackState> {
    * 处理停牌
    */
   private handleStand(sessionId: string, player: PlayerState) {
-    if (this.state.phase !== 'playing' || this.state.currentPlayerId !== sessionId) {
+    if (this.state!.phase !== 'playing' || this.state!.currentPlayerId !== sessionId) {
       return;
     }
     
@@ -235,7 +256,7 @@ export class BlackjackRoomWithState extends GameRoom<BlackjackState> {
    * 处理加倍
    */
   private handleDouble(sessionId: string, player: PlayerState) {
-    if (this.state.phase !== 'playing' || this.state.currentPlayerId !== sessionId) {
+    if (this.state!.phase !== 'playing' || this.state!.currentPlayerId !== sessionId) {
       return;
     }
     
@@ -272,17 +293,17 @@ export class BlackjackRoomWithState extends GameRoom<BlackjackState> {
    * 下一个玩家
    */
   private nextPlayer() {
-    const playerIds = Array.from(this.state.players.keys())
+    const playerIds = Array.from(this.state!.players.keys())
       .filter(id => {
-        const p = this.state.players.get(id)!;
+        const p = this.state!.players.get(id)!;
         return p.isConnected && (p.status === 'playing');
       });
     
-    const currentIndex = playerIds.indexOf(this.state.currentPlayerId);
+    const currentIndex = playerIds.indexOf(this.state!.currentPlayerId);
     
     if (currentIndex < playerIds.length - 1) {
-      this.state.currentPlayerId = playerIds[currentIndex + 1];
-      this.state.actionTimer = 30;
+      this.state!.currentPlayerId = playerIds[currentIndex + 1];
+      this.state!.actionTimer = 30;
     } else {
       this.startDealerTurn();
     }
@@ -292,20 +313,20 @@ export class BlackjackRoomWithState extends GameRoom<BlackjackState> {
    * 庄家回合
    */
   private startDealerTurn() {
-    this.state.phase = 'dealer-turn';
+    this.state!.phase = 'dealer-turn';
     
     // 翻开隐藏牌
-    this.state.dealer.total = this.calculateTotal(this.state.dealer.cards);
-    this.state.dealer.hiddenCardIndex = -1;
+    this.state!.dealer.total = this.calculateTotal(this.state!.dealer.cards);
+    this.state!.dealer.hiddenCardIndex = -1;
     
     // 庄家必须在17点以下要牌
-    while (this.state.dealer.total < 17) {
-      this.state.dealer.cards.push(this.drawCard());
-      this.state.dealer.total = this.calculateTotal(this.state.dealer.cards);
+    while (this.state!.dealer.total < 17) {
+      this.state!.dealer.cards.push(this.drawCard());
+      this.state!.dealer.total = this.calculateTotal(this.state!.dealer.cards);
     }
     
-    if (this.state.dealer.total > 21) {
-      this.state.dealer.busted = true;
+    if (this.state!.dealer.total > 21) {
+      this.state!.dealer.busted = true;
     }
     
     // 结算
@@ -316,12 +337,12 @@ export class BlackjackRoomWithState extends GameRoom<BlackjackState> {
    * 结算
    */
   private payout() {
-    this.state.phase = 'payout';
+    this.state!.phase = 'payout';
     
-    const dealerTotal = this.state.dealer.total;
-    const dealerBusted = this.state.dealer.busted;
+    const dealerTotal = this.state!.dealer.total;
+    const dealerBusted = this.state!.dealer.busted;
     
-    this.state.players.forEach(player => {
+    this.state!.players.forEach(player => {
       if (!player.isConnected || player.hands.length === 0) return;
       
       const hand = player.hands[0];
@@ -331,7 +352,7 @@ export class BlackjackRoomWithState extends GameRoom<BlackjackState> {
       
       if (playerBusted) {
         player.status = 'lost';
-      } else if (playerBlackjack && !this.state.dealer.cards.length === 2) {
+      } else if (playerBlackjack && this.state!.dealer.cards.length !== 2) {
         player.status = 'won';
         player.chips += player.bet * 2.5; // Blackjack pays 3:2
       } else if (dealerBusted || playerTotal > dealerTotal) {
@@ -347,7 +368,7 @@ export class BlackjackRoomWithState extends GameRoom<BlackjackState> {
     
     // 5秒后开始新一轮
     setTimeout(() => {
-      if (this.clients.size > 0) {
+      if (this.players.size > 0) {
         this.startBettingPhase();
       }
     }, 5000);
@@ -377,7 +398,7 @@ export class BlackjackRoomWithState extends GameRoom<BlackjackState> {
       [this.deck[i], this.deck[j]] = [this.deck[j], this.deck[i]];
     }
     
-    this.state.deckCount = this.deck.length;
+    this.state!.deckCount = this.deck.length;
   }
   
   /**
@@ -389,7 +410,7 @@ export class BlackjackRoomWithState extends GameRoom<BlackjackState> {
     }
     
     const card = this.deck.pop()!;
-    this.state.deckCount = this.deck.length;
+    this.state!.deckCount = this.deck.length;
     return card;
   }
   
@@ -414,10 +435,13 @@ export class BlackjackRoomWithState extends GameRoom<BlackjackState> {
     return total;
   }
   
-  private sendError(sessionId: string, message: string) {
-    this.send(sessionId, MessageId.ERROR, {
-      code: 400,
-      message,
-    });
+  private async sendError(sessionId: string, message: string) {
+    const client = this.players.get(sessionId);
+    if (client) {
+      await client.send(MessageId.ERROR, {
+        code: 400,
+        message,
+      });
+    }
   }
 }

@@ -1,9 +1,13 @@
 /**
  * 客户端消息格式（WebSocket通信）
+ * 
+ * 支持多房间时，游戏消息需要带 roomId 指定目标房间
  */
 export interface ClientMessage {
   msgId: number;
   payload: unknown;
+  /** 目标房间ID（多房间模式必须指定） */
+  roomId?: string;
   seq?: number;
 }
 

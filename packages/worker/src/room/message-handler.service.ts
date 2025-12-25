@@ -238,7 +238,7 @@ export class MessageHandlerService implements OnModuleInit {
       workerId: this.workerId,
       connectionId: msg.connectionId,
       msgId: MessageId.JOIN_ROOM_RES,
-      payload: success ? { roomId } : { error: 'Failed to join room' },
+      payload: success ? { success: true, roomId } : { success: false, error: 'Failed to join room' },
       timestamp: Date.now(),
     };
     await this.sendToGateway(msg.gatewayId, response);

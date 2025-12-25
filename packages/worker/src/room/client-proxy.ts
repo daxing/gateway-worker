@@ -19,12 +19,17 @@ export class ClientProxy {
    * 发送消息给客户端
    */
   async send(msgId: number, payload: unknown): Promise<void> {
+    // 在payload中注入roomId，让客户端知道消息来自哪个房间
+    const payloadWithRoom = this.roomId && typeof payload === 'object' && payload !== null
+      ? { ...(payload as Record<string, unknown>), roomId: this.roomId }
+      : payload;
+    
     const message: WorkerToGatewayMessage = {
       type: 'client-response',
       workerId: this.workerId,
       connectionId: this.connectionId,
       msgId,
-      payload,
+      payload: payloadWithRoom,
       timestamp: Date.now(),
     };
 

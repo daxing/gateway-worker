@@ -56,6 +56,7 @@ describe('MessageRouterService', () => {
         status: 'identified',
         lastActivity: Date.now(),
         createdAt: Date.now(),
+        rooms: new Set(),
       };
 
       const message = {
@@ -90,6 +91,7 @@ describe('MessageRouterService', () => {
         status: 'identified', // 已认证状态
         lastActivity: Date.now(),
         createdAt: Date.now(),
+        rooms: new Set(),
       };
 
       const message = {
@@ -115,6 +117,7 @@ describe('MessageRouterService', () => {
         status: 'connected',
         lastActivity: Date.now(),
         createdAt: Date.now(),
+        rooms: new Set(),
       };
 
       const message = {
@@ -140,6 +143,7 @@ describe('MessageRouterService', () => {
         status: 'connected',
         lastActivity: Date.now(),
         createdAt: Date.now(),
+        rooms: new Set(),
       };
 
       // 模拟有可用的 Worker
@@ -174,6 +178,7 @@ describe('MessageRouterService', () => {
         status: 'connected',
         lastActivity: Date.now(),
         createdAt: Date.now(),
+        rooms: new Set(),
       };
 
       // 模拟没有可用的 Worker
@@ -204,6 +209,7 @@ describe('MessageRouterService', () => {
         status: 'connected', // 未认证
         lastActivity: Date.now(),
         createdAt: Date.now(),
+        rooms: new Set(),
       };
 
       const message = {
@@ -231,6 +237,7 @@ describe('MessageRouterService', () => {
         status: 'identified',
         lastActivity: Date.now(),
         createdAt: Date.now(),
+        rooms: new Set(),
       };
 
       const message = {
@@ -257,6 +264,7 @@ describe('MessageRouterService', () => {
         status: 'identified',
         lastActivity: Date.now(),
         createdAt: Date.now(),
+        rooms: new Set(),
       };
 
       // 模拟没有可用的 Worker
@@ -286,6 +294,7 @@ describe('MessageRouterService', () => {
         status: 'identified',
         lastActivity: Date.now(),
         createdAt: Date.now(),
+        rooms: new Set(),
       };
 
       (redisService.client.smembers as jest.Mock).mockResolvedValue([mockWorkerId]);
@@ -317,6 +326,7 @@ describe('MessageRouterService', () => {
         status: 'identified',
         lastActivity: Date.now(),
         createdAt: Date.now(),
+        rooms: new Set(),
       };
 
       (redisService.client.smembers as jest.Mock).mockResolvedValue([mockWorkerId]);
@@ -350,6 +360,7 @@ describe('MessageRouterService', () => {
         status: 'identified',
         lastActivity: Date.now(),
         createdAt: Date.now(),
+        rooms: new Set(),
       };
 
       // 模拟房间不存在
@@ -379,6 +390,7 @@ describe('MessageRouterService', () => {
         status: 'identified',
         lastActivity: Date.now(),
         createdAt: Date.now(),
+        rooms: new Set(),
       };
 
       // 模拟房间存在
@@ -411,6 +423,7 @@ describe('MessageRouterService', () => {
         currentRoom: undefined, // 不在房间中
         lastActivity: Date.now(),
         createdAt: Date.now(),
+        rooms: new Set(),
       };
 
       const message = {
@@ -438,6 +451,7 @@ describe('MessageRouterService', () => {
         currentRoom: 'room-123',
         lastActivity: Date.now(),
         createdAt: Date.now(),
+        rooms: new Set(),
       };
 
       (redisService.client.get as jest.Mock).mockResolvedValue(mockWorkerId);
@@ -469,6 +483,7 @@ describe('MessageRouterService', () => {
         currentRoom: undefined,
         lastActivity: Date.now(),
         createdAt: Date.now(),
+        rooms: new Set(),
       };
 
       const message = {
@@ -495,6 +510,7 @@ describe('MessageRouterService', () => {
         currentRoom: 'room-123',
         lastActivity: Date.now(),
         createdAt: Date.now(),
+        rooms: new Set(),
       };
 
       (redisService.client.get as jest.Mock).mockResolvedValue(mockWorkerId);

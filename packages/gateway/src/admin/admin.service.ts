@@ -73,6 +73,7 @@ export class AdminService {
       userId?: string;
       status: string;
       currentRoom?: string;
+      rooms?: string[];
       lastActivity: number;
       createdAt: number;
       age: number;
@@ -84,6 +85,7 @@ export class AdminService {
         userId: conn.userId,
         status: conn.status,
         currentRoom: conn.currentRoom,
+        rooms: conn.rooms ? [...conn.rooms] : [],
         lastActivity: conn.lastActivity,
         createdAt: conn.createdAt,
         age: Date.now() - conn.createdAt,

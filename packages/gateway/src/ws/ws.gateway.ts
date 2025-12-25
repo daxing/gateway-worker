@@ -179,29 +179,37 @@ export class WsGateway implements OnModuleInit, OnModuleDestroy {
 
   /**
    * 清理连接
+   * 
+   * 多房间模式：通知用户所在的所有房间
    */
   private async cleanupConnection(connectionId: string): Promise<void> {
     const connection = this.connectionService.getConnection(connectionId);
 
     if (connection) {
-      // 如果用户在房间中，通知Worker
-      if (connection.currentRoom && connection.userId) {
-        const workerId = await this.redisService.client.get(
-          RedisKeys.roomWorker(connection.currentRoom),
-        );
+      // 如果用户在房间中，通知所有房间的 Worker
+      if (connection.rooms.size > 0 && connection.userId) {
+        // 并行通知所有房间
+        const notifyPromises = [...connection.rooms].map(async (roomId) => {
+          const workerId = await this.redisService.client.get(
+            RedisKeys.roomWorker(roomId),
+          );
 
-        if (workerId) {
-          const message = {
-            type: 'client-disconnect',
-            gatewayId: this.configService.gatewayId,
-            connectionId,
-            userId: connection.userId,
-            roomId: connection.currentRoom,
-            timestamp: Date.now(),
-          };
+          if (workerId) {
+            const message = {
+              type: 'client-disconnect',
+              gatewayId: this.configService.gatewayId,
+              connectionId,
+              userId: connection.userId,
+              roomId,
+              timestamp: Date.now(),
+            };
 
-          await this.redisService.publish(RedisChannels.rpcWorker(workerId), message);
-        }
+            await this.redisService.publish(RedisChannels.rpcWorker(workerId), message);
+            this.logger.debug(`Notified room ${roomId} about disconnect of ${connection.userId}`);
+          }
+        });
+        
+        await Promise.all(notifyPromises);
       }
 
       // 清理用户Session

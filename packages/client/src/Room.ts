@@ -148,7 +148,8 @@ export class Room<State = any> {
    */
   send(type: number | string, message: any = {}): void {
     const msgId = typeof type === 'string' ? this.getMessageId(type) : type;
-    this.client.send(msgId, message);
+    // 多房间模式：消息带上 roomId
+    this.client.send(msgId, message, this.id);
   }
   
   /**
@@ -156,7 +157,7 @@ export class Room<State = any> {
    */
   async request<T = any>(type: number | string, message: any = {}): Promise<T> {
     const msgId = typeof type === 'string' ? this.getMessageId(type) : type;
-    return this.client.request<T>(msgId, message);
+    return this.client.request<T>(msgId, message, this.id);
   }
   
   /**
@@ -176,6 +177,8 @@ export class Room<State = any> {
       throw error;
     } finally {
       this.dispose();
+      // 从Client的房间列表中移除
+      this.client.removeRoom(this.id);
     }
   }
   

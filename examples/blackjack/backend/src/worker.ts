@@ -7,7 +7,7 @@
 
 import 'dotenv/config';  // Load .env file
 import { createWorker, AuthResult } from '@gw/worker';
-import { BlackjackRoom } from './blackjack-room';
+import { BlackjackRoomWithState } from './blackjack-room-with-state';
 
 /**
  * Example custom authentication handler
@@ -64,7 +64,7 @@ async function main() {
     
     // Register custom room types
     rooms: {
-      'blackjack': BlackjackRoom,
+      'blackjack': BlackjackRoomWithState,
     },
     
     // Circuit breaker for resilience

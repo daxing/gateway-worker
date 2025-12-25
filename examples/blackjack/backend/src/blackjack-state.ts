@@ -81,4 +81,48 @@ export class BlackjackState extends State {
     // 开始自动追踪
     this.startTracking({ patchRate: 50 });
   }
+
+  /**
+   * 自定义序列化方法，将 Map 转换为数组格式供前端使用
+   */
+  toJSON(): any {
+    const json = super.toJSON();
+    
+    // 将 players Map 转换为数组
+    if (this.players instanceof Map) {
+      json.players = Array.from(this.players.values()).map(player => ({
+        userId: player.id,
+        nickname: player.name,
+        chips: player.chips,
+        hands: player.hands.map(hand => ({
+          cards: hand.cards,
+          score: hand.total,
+          isSoft: false, // 简化处理
+          bet: 0, // 当前实现中bet在player上，不在hand上
+          status: player.status,
+        })),
+        currentHandIndex: player.currentHandIndex,
+        seatIndex: 0, // 暂不支持座位，简化为0
+      }));
+    }
+    
+    // 转换 dealer 格式
+    if (this.dealer) {
+      json.dealer = {
+        cards: this.dealer.cards,
+        score: this.dealer.total,
+        isSoft: false,
+      };
+    }
+    
+    // currentPlayerIndex: 前端期望的是数组索引，需要转换
+    if (json.players && this.currentPlayerId) {
+      const index = json.players.findIndex((p: any) => p.userId === this.currentPlayerId);
+      json.currentPlayerIndex = index >= 0 ? index : 0;
+    } else {
+      json.currentPlayerIndex = 0;
+    }
+    
+    return json;
+  }
 }

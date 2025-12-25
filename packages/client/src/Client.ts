@@ -18,20 +18,35 @@ import type {
 // WebSocket 类型兼容（支持浏览器和Node.js）
 type WebSocketType = typeof WebSocket;
 let WS: WebSocketType;
+let wsInitPromise: Promise<void> | null = null;
 
-// 检测环境并导入合适的WebSocket实现
-if (typeof WebSocket !== 'undefined') {
-  // 浏览器环境
-  WS = WebSocket;
-} else {
-  // Node.js环境
-  try {
-    WS = require('ws');
-  } catch (e) {
-    throw new Error(
-      '@gw/client requires "ws" package in Node.js environment. Install it with: npm install ws'
-    );
+// 初始化 WebSocket
+async function initWS(): Promise<void> {
+  if (WS) return;
+  
+  if (typeof WebSocket !== 'undefined') {
+    // 浏览器环境
+    WS = WebSocket;
+  } else {
+    // Node.js环境
+    try {
+      const wsModule = await import('ws');
+      WS = wsModule.default as any;
+    } catch (e) {
+      throw new Error(
+        '@gw/client requires "ws" package in Node.js environment. Install it with: npm install ws'
+      );
+    }
   }
+}
+
+// 确保 WS 已初始化
+function ensureWS(): Promise<void> {
+  if (WS) return Promise.resolve();
+  if (!wsInitPromise) {
+    wsInitPromise = initWS();
+  }
+  return wsInitPromise;
 }
 
 export interface ClientOptions {
@@ -136,6 +151,9 @@ export class Client {
    * 连接到服务器
    */
   async connect(): Promise<void> {
+    // 确保 WebSocket 已初始化
+    await ensureWS();
+    
     return new Promise((resolve, reject) => {
       if (this.ws) {
         this.disconnect();
@@ -219,7 +237,16 @@ export class Client {
   // ============ Room Operations ============
   
   /**
+   * 生成唯一的房间ID
+   */
+  private generateRoomId(): string {
+    return `room_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  }
+  
+  /**
    * 创建房间
+   * 
+   * 注意：Room 对象会先注册再发送请求，确保能接收到 STATE_FULL 消息
    */
   async create<State = any>(
     roomName: string, 
@@ -229,32 +256,56 @@ export class Client {
       throw new Error('Not authenticated');
     }
     
-    const response = await this.request<{ 
-      success: boolean;
-      roomInfo?: { roomId: string; [key: string]: any };
-      error?: string;
-    }>(MessageId.CREATE_ROOM_REQ, { 
-      gameType: roomName,
-      ...options 
-    });
+    // 预先生成 roomId，这样可以在发送请求前注册 Room
+    // 确保能接收到 Worker 发送的 STATE_FULL 消息
+    const roomId = (options.roomId as string) || this.generateRoomId();
     
-    if (response.success && response.roomInfo?.roomId) {
-      const room = new Room<State>(
-        this, 
-        response.roomInfo.roomId, 
-        roomName, 
-        this._userId!
-      );
+    // 先创建 Room 对象并注册
+    const room = new Room<State>(
+      this, 
+      roomId, 
+      roomName, 
+      this._userId!
+    );
+    this._rooms.set(roomId, room);
+    
+    try {
+      const response = await this.request<{ 
+        success?: boolean;
+        roomInfo?: { roomId: string; [key: string]: any };
+        roomId?: string;
+        error?: string;
+      }>(MessageId.CREATE_ROOM_REQ, { 
+        roomId, // 传递预生成的 roomId
+        gameType: roomName,
+        ...options 
+      });
       
-      this._rooms.set(response.roomInfo.roomId, room);
-      return room;
-    } else {
-      throw new Error(response.error || 'Failed to create room');
+      // 兼容多种响应格式：
+      // 1. { success: true, roomInfo: { roomId } }
+      // 2. { roomId, gameType }
+      const isSuccess = response.success || response.roomId || response.roomInfo?.roomId;
+      
+      if (isSuccess) {
+        return room;
+      } else {
+        // 创建失败，移除已注册的 Room
+        this._rooms.delete(roomId);
+        room.dispose();
+        throw new Error(response.error || 'Failed to create room');
+      }
+    } catch (error) {
+      // 请求失败，清理已注册的 Room
+      this._rooms.delete(roomId);
+      room.dispose();
+      throw error;
     }
   }
   
   /**
    * 加入房间
+   * 
+   * 注意：Room 对象会先注册再发送请求，确保能接收到 STATE_FULL 消息
    */
   async join<State = any>(
     roomId: string, 
@@ -264,31 +315,47 @@ export class Client {
       throw new Error('Not authenticated');
     }
     
-    const response = await this.request<{ 
-      success: boolean;
-      error?: string;
-    }>(MessageId.JOIN_ROOM_REQ, { 
+    // 先创建 Room 对象并注册，确保能接收到 STATE_FULL 消息
+    // 因为 Worker 在发送 JOIN_ROOM_RES 之前会先发送 STATE_FULL
+    const room = new Room<State>(
+      this, 
       roomId, 
-      options 
-    });
+      'unknown',
+      this._userId!
+    );
+    this._rooms.set(roomId, room);
     
-    if (response.success) {
-      const room = new Room<State>(
-        this, 
+    try {
+      const response = await this.request<{ 
+        success?: boolean;
+        roomId?: string;
+        error?: string;
+      }>(MessageId.JOIN_ROOM_REQ, { 
         roomId, 
-        'unknown', // 可以从响应中获取
-        this._userId!
-      );
+        options 
+      });
       
-      this._rooms.set(roomId, room);
-      return room;
-    } else {
-      throw new Error(response.error || 'Failed to join room');
+      // 兼容两种响应格式：有 success 字段或有 roomId 字段
+      if (response.success || response.roomId) {
+        return room;
+      } else {
+        // 加入失败，移除已注册的 Room
+        this._rooms.delete(roomId);
+        room.dispose();
+        throw new Error(response.error || 'Failed to join room');
+      }
+    } catch (error) {
+      // 请求失败，清理已注册的 Room
+      this._rooms.delete(roomId);
+      room.dispose();
+      throw error;
     }
   }
   
   /**
    * 加入或创建房间（推荐使用）
+   * 
+   * 注意：Room 对象会先注册再发送请求，确保能接收到 STATE_FULL 消息
    */
   async joinOrCreate<State = any>(
     roomName: string, 
@@ -298,29 +365,49 @@ export class Client {
       throw new Error('Not authenticated');
     }
     
-    const response = await this.request<{ 
-      success: boolean;
-      roomInfo?: { roomId: string; [key: string]: any };
-      created?: boolean;
-      error?: string;
-    }>(MessageId.JOIN_OR_CREATE_REQ, { 
-      roomId: options.roomId || `${roomName}_${Date.now()}`,
-      gameType: roomName,
-      ...options 
-    });
+    // 预先生成 roomId
+    const roomId = (options.roomId as string) || `${roomName}_${Date.now()}`;
     
-    if (response.success && response.roomInfo?.roomId) {
-      const room = new Room<State>(
-        this, 
-        response.roomInfo.roomId, 
-        roomName, 
-        this._userId!
-      );
+    // 先创建 Room 对象并注册
+    const room = new Room<State>(
+      this, 
+      roomId, 
+      roomName, 
+      this._userId!
+    );
+    this._rooms.set(roomId, room);
+    
+    try {
+      const response = await this.request<{ 
+        success: boolean;
+        roomInfo?: { roomId: string; [key: string]: any };
+        created?: boolean;
+        error?: string;
+      }>(MessageId.JOIN_OR_CREATE_REQ, { 
+        roomId,
+        gameType: roomName,
+        ...options 
+      });
       
-      this._rooms.set(response.roomInfo.roomId, room);
-      return room;
-    } else {
-      throw new Error(response.error || 'Failed to join or create room');
+      if (response.success && response.roomInfo?.roomId) {
+        // 如果服务端返回的 roomId 不同（不太可能），更新映射
+        if (response.roomInfo.roomId !== roomId) {
+          this._rooms.delete(roomId);
+          room.id = response.roomInfo.roomId;
+          this._rooms.set(response.roomInfo.roomId, room);
+        }
+        return room;
+      } else {
+        // 创建/加入失败，移除已注册的 Room
+        this._rooms.delete(roomId);
+        room.dispose();
+        throw new Error(response.error || 'Failed to join or create room');
+      }
+    } catch (error) {
+      // 请求失败，清理已注册的 Room
+      this._rooms.delete(roomId);
+      room.dispose();
+      throw error;
     }
   }
   
@@ -379,20 +466,26 @@ export class Client {
   
   /**
    * 发送消息（不等待响应）
+   * @param msgId 消息ID
+   * @param payload 消息内容
+   * @param roomId 目标房间ID（多房间模式必须指定）
    */
-  send(msgId: number, payload: unknown = {}): void {
+  send(msgId: number, payload: unknown = {}, roomId?: string): void {
     if (!this.ws || this.ws.readyState !== 1) { // 1 = OPEN
       throw new Error('Not connected');
     }
     
-    const message: WsMessage = { msgId, payload };
+    const message: WsMessage = { msgId, payload, roomId };
     this.ws.send(JSON.stringify(message));
   }
   
   /**
    * 发送请求并等待响应
+   * @param msgId 消息ID
+   * @param payload 消息内容
+   * @param roomId 目标房间ID（多房间模式必须指定）
    */
-  request<T>(msgId: number, payload: unknown = {}): Promise<T> {
+  request<T>(msgId: number, payload: unknown = {}, roomId?: string): Promise<T> {
     return new Promise((resolve, reject) => {
       if (!this.ws || this.ws.readyState !== 1) { // 1 = OPEN
         reject(new Error('Not connected'));
@@ -400,7 +493,7 @@ export class Client {
       }
       
       const reqId = `req_${++this.reqCounter}`;
-      const message: WsMessage = { msgId, payload, reqId };
+      const message: WsMessage = { msgId, payload, reqId, roomId };
       
       // 计算响应msgId（请求msgId+1）
       const responseMsgId = msgId + 1;

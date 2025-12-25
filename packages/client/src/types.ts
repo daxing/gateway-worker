@@ -45,11 +45,15 @@ export interface ErrorResponse {
 
 /**
  * WebSocket消息格式
+ * 
+ * 多房间模式：消息可以带 roomId 指定目标房间
  */
 export interface WsMessage<T = unknown> {
   msgId: number;
   payload: T;
   reqId?: string;
+  /** 目标房间ID（多房间模式必须指定） */
+  roomId?: string;
 }
 
 /**
