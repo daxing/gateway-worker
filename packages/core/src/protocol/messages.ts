@@ -1,14 +1,20 @@
 /**
  * 客户端消息格式（WebSocket通信）
  * 
+ * 使用 msgType 字符串类型标识消息
  * 支持多房间时，游戏消息需要带 roomId 指定目标房间
  */
 export interface ClientMessage {
-  msgId: number;
-  payload: unknown;
+  /** 消息类型（字符串） */
+  msgType: string;
+  /** 消息负载 */
+  payload?: unknown;
   /** 目标房间ID（多房间模式必须指定） */
   roomId?: string;
+  /** 序列号（可选，用于请求-响应匹配） */
   seq?: number;
+  /** 认证 token（加入房间时可选传入） */
+  token?: string;
 }
 
 /**
@@ -29,9 +35,14 @@ export interface GatewayToWorkerMessage {
   connectionId: string;
   userId?: string;
   roomId?: string;
-  msgId: number;
+  /** 消息类型（字符串） */
+  msgType?: string;
   payload: unknown;
   timestamp: number;
+  /** 认证 token（加入房间时传递） */
+  token?: string;
+  /** 客户端 IP（用于 AuthContext） */
+  clientIp?: string;
 }
 
 /**
@@ -54,7 +65,8 @@ export interface WorkerToGatewayMessage {
   connectionId?: string;
   userId?: string;
   roomId?: string;
-  msgId?: number;
+  /** 消息类型（字符串） */
+  msgType?: string;
   payload?: unknown;
   timestamp: number;
   // auth-response 专用
@@ -73,7 +85,8 @@ export interface BroadcastMessage {
   workerId: string;
   roomId: string;
   excludeUserId?: string;
-  msgId: number;
+  /** 消息类型（字符串） */
+  msgType: string;
   payload: unknown;
   timestamp: number;
 }

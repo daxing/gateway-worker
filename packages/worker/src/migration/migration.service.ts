@@ -7,7 +7,7 @@ import {
   RoomMigrationRequest,
   RoomMigrationResult,
   MigrationStatus,
-  MessageId,
+  MessageType,
 } from '@gw/core';
 
 /**
@@ -46,7 +46,7 @@ export class MigrationService {
       await room.onMigrationStart();
 
       // 通知玩家房间正在迁移
-      await room.broadcast(MessageId.ROOM_MIGRATING, {
+      await room.broadcast(MessageType.MSG_ROOM_MIGRATING, {
         roomId,
         message: 'Room is being migrated',
       });
@@ -102,7 +102,7 @@ export class MigrationService {
       await room.onMigrationComplete();
 
       // 通知玩家迁移完成
-      await room.broadcast(MessageId.ROOM_MIGRATION_COMPLETE, {
+      await room.broadcast(MessageType.MSG_ROOM_MIGRATION_COMPLETE, {
         roomId: snapshot.roomId,
         newWorkerId: this.configService.workerId,
       });

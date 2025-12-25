@@ -45,6 +45,10 @@ export enum MessageId {
   PLAYER_LEFT = 4004,
   ROOM_CLOSING = 4005,
   SYSTEM_MESSAGE = 4099, // 系统消息（如提示、警告等）
+  
+  // 分片状态传输
+  STATE_CHUNK = 4010,      // 状态分片
+  STATE_CHUNK_ACK = 4011,  // 分片确认
 
   // ============ 房间迁移 4500-4599 ============
   ROOM_MIGRATING = 4500,

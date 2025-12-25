@@ -1,6 +1,6 @@
 import { Logger, OnModuleInit, OnModuleDestroy, Inject } from '@nestjs/common';
 import { WebSocket, WebSocketServer } from 'ws';
-import { ClientMessage, MessageId, RedisChannels, RedisKeys } from '@gw/core';
+import { ClientMessage, MessageType, RedisChannels, RedisKeys } from '@gw/core';
 import { ConfigService } from '../config/config.service';
 import { ConnectionService } from '../connection/connection.service';
 import { RedisService } from '../redis/redis.service';
@@ -116,10 +116,10 @@ export class WsGateway implements OnModuleInit, OnModuleDestroy {
             return;
           }
 
-          // 处理标准格式的心跳消息 (msgId: 1003)
-          if (message.msgId === MessageId.HEARTBEAT) {
+          // 处理标准格式的心跳消息
+          if (message.msgType === MessageType.HEARTBEAT) {
             // 回复心跳确认
-            this.connectionService.send(connection.id, MessageId.HEARTBEAT_ACK, {
+            this.connectionService.sendByType(connection.id, MessageType.HEARTBEAT_ACK, {
               timestamp: Date.now(),
             });
             return;
@@ -128,7 +128,7 @@ export class WsGateway implements OnModuleInit, OnModuleDestroy {
           // 检查消息速率限制
           const rateCheck = this.rateLimiterService.checkMessageRate(connection.id);
           if (!rateCheck.allowed) {
-            this.connectionService.send(connection.id, MessageId.ERROR, {
+            this.connectionService.sendByType(connection.id, MessageType.ERROR, {
               error: 'RATE_LIMITED',
               retryAfter: rateCheck.retryAfter,
             });
@@ -136,7 +136,7 @@ export class WsGateway implements OnModuleInit, OnModuleDestroy {
           }
 
           // 处理标准消息格式
-          if (message.msgId) {
+          if (message.msgType) {
             await this.messageRouterService.handleMessage(conn, message as ClientMessage);
           }
         }
@@ -230,11 +230,26 @@ export class WsGateway implements OnModuleInit, OnModuleDestroy {
    */
   private startHeartbeatCheck(): void {
     this.heartbeatTimer = setInterval(async () => {
+      // 检查心跳超时
       const timedOut = this.connectionService.checkTimeouts(this.configService.heartbeatTimeout);
-
       for (const connectionId of timedOut) {
         this.logger.log(`Connection timeout: ${connectionId}`);
         await this.cleanupConnection(connectionId);
+      }
+      
+      // 检查空闲连接（认证后但未加入任何房间）
+      const idleTimeout = this.configService.idleConnectionTimeout;
+      if (idleTimeout > 0) {
+        const idle = this.connectionService.checkIdleConnections(idleTimeout);
+        for (const connectionId of idle) {
+          this.logger.log(`Idle connection cleanup: ${connectionId}`);
+          // 发送空闲断开通知
+          this.connectionService.sendByType(connectionId, MessageType.KICK_NOTIFY, {
+            reason: 'IDLE_TIMEOUT',
+            message: 'Connection closed due to inactivity',
+          });
+          await this.cleanupConnection(connectionId);
+        }
       }
     }, this.configService.heartbeatInterval);
   }

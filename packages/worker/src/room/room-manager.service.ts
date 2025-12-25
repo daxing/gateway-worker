@@ -3,9 +3,12 @@ import {
   RedisKeys,
   RedisChannels,
   MessageId,
+  MessageType,
   WorkerToGatewayMessage,
   PlayerInfo,
   RoomSnapshot,
+  AuthContext,
+  ServerError,
 } from '@gw/core';
 import { ConfigService } from '../config/config.service';
 import { RedisService } from '../redis/redis.service';
@@ -116,11 +119,22 @@ export class RoomManagerService implements OnModuleInit {
 
   /**
    * 玩家加入房间
+   * 
+   * 认证流程（Colyseus 风格）：
+   * 1. 如果房间类定义了 static onAuth，先调用静态认证
+   * 2. 调用实例的 onAuth 方法
+   * 3. 两者都通过后才允许加入
+   * 
+   * @param room 目标房间
+   * @param client 客户端代理
+   * @param options 加入选项
+   * @param context 认证上下文（可选）
    */
   async joinRoom(
     room: GameRoom,
     client: ClientProxy,
     options: Record<string, unknown> = {},
+    context?: AuthContext,
   ): Promise<boolean> {
     // 检查房间状态
     if (room.status === 'disposed') {
@@ -132,9 +146,54 @@ export class RoomManagerService implements OnModuleInit {
       return false;
     }
 
-    // 验证
-    const canJoin = await room.onAuth(client, options);
-    if (!canJoin) {
+    // 构建认证上下文
+    const authContext: AuthContext = context || {
+      connectionId: client.connectionId,
+      gatewayId: client.gatewayId,
+      timestamp: Date.now(),
+    };
+
+    // 1. 静态认证（如果定义了）
+    const RoomClass = room.constructor as typeof GameRoom;
+    let staticAuthData: unknown = undefined;
+    
+    if (RoomClass.onAuth !== GameRoom.onAuth) {
+      try {
+        const token = (options as { token?: string }).token || '';
+        staticAuthData = await RoomClass.onAuth(token, options, authContext);
+        if (!staticAuthData) {
+          this.logger.debug(`Static onAuth rejected: ${client.userId}`);
+          return false;
+        }
+        // 将认证数据附加到 client.auth
+        client.auth = staticAuthData;
+      } catch (error) {
+        if (error instanceof ServerError) {
+          await client.send(MessageType.ERROR, {
+            code: error.code,
+            message: error.message,
+          });
+        }
+        this.logger.debug(`Static onAuth error: ${error}`);
+        return false;
+      }
+    }
+
+    // 2. 实例认证
+    try {
+      const canJoin = await room.onAuth(client, options, authContext);
+      if (!canJoin) {
+        this.logger.debug(`Instance onAuth rejected: ${client.userId}`);
+        return false;
+      }
+    } catch (error) {
+      if (error instanceof ServerError) {
+        await client.send(MessageType.ERROR, {
+          code: error.code,
+          message: error.message,
+        });
+      }
+      this.logger.debug(`Instance onAuth error: ${error}`);
       return false;
     }
 
@@ -159,8 +218,8 @@ export class RoomManagerService implements OnModuleInit {
     // 通知Gateway更新用户房间状态
     await this.notifyUserJoinedRoom(client, room.roomId);
 
-    // 调用onJoin
-    await room.onJoin(client, options);
+    // 调用onJoin，传入认证数据
+    await room.onJoin(client, options, staticAuthData);
 
     // 更新房间状态
     if (room.status === 'waiting' && room.playerCount >= 2) {

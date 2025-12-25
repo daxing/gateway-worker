@@ -24,6 +24,8 @@ export interface Connection {
   status: ConnectionStatus;
   lastActivity: number;
   createdAt: number;
+  /** 认证完成时间（用于空闲超时检查） */
+  identifiedAt?: number;
 }
 
 /**
@@ -155,3 +157,5 @@ export interface RoomMigrationResult {
   status: MigrationStatus;
 }
 
+// 导出认证相关类型
+export * from './auth.js';

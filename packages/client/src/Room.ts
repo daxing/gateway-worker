@@ -3,7 +3,7 @@
  * 类似 Colyseus 的 Room API
  */
 
-import { MessageId } from '@gw/core';
+import { MessageId, MessageType } from '@gw/core';
 import type { Client } from './Client.js';
 
 export interface RoomOptions {
@@ -114,6 +114,27 @@ export class Room<State = any> {
   }
   
   /**
+   * 监听二进制状态数据
+   * 当服务端使用 @gw/state 的二进制编码时触发
+   * 
+   * @example
+   * ```typescript
+   * room.onBinaryState((data) => {
+   *   // 使用你的 State 类解码
+   *   const state = MyGameState.decode(data.data);
+   *   room.setState(state);
+   * });
+   * ```
+   */
+  onBinaryState(callback: (data: { 
+    data: Uint8Array; 
+    compressed: boolean; 
+    originalSize: number; 
+  }) => void): () => void {
+    return this.on('binaryState', callback);
+  }
+  
+  /**
    * 监听自定义消息
    * @param type 消息类型（字符串或数字）
    */
@@ -143,21 +164,22 @@ export class Room<State = any> {
   
   /**
    * 发送消息到房间
-   * @param type 消息类型（字符串会自动转为msgId）
+   * @param type 消息类型（字符串或数字）
    * @param message 消息内容
    */
   send(type: number | string, message: any = {}): void {
-    const msgId = typeof type === 'string' ? this.getMessageId(type) : type;
-    // 多房间模式：消息带上 roomId
-    this.client.send(msgId, message, this.id);
+    // 直接发送，Client.send 现在支持字符串和数字类型
+    this.client.send(type, message, this.id);
   }
   
   /**
    * 发送请求并等待响应
+   * @param type 消息类型（字符串或数字）
+   * @param message 消息内容
    */
   async request<T = any>(type: number | string, message: any = {}): Promise<T> {
-    const msgId = typeof type === 'string' ? this.getMessageId(type) : type;
-    return this.client.request<T>(msgId, message, this.id);
+    // 直接发送，Client.request 现在支持字符串和数字类型
+    return this.client.request<T>(type, message, this.id);
   }
   
   /**
@@ -167,7 +189,7 @@ export class Room<State = any> {
     if (!this.hasJoined) return;
     
     try {
-      await this.client.request(MessageId.LEAVE_ROOM_REQ, { 
+      await this.client.request(MessageType.MSG_ROOM_LEAVE, { 
         roomId: this.id 
       });
       this.hasJoined = false;
@@ -201,46 +223,72 @@ export class Room<State = any> {
   
   /**
    * 处理接收到的消息（内部使用）
+   * 支持 msgType（字符串）和 msgId（数字）双格式
    */
-  handleMessage(msgId: number, payload: any): void {
+  handleMessage(msgType: string | undefined, msgId: number | undefined, payload: any): void {
+    // 使用 msgType 优先，然后回退到 msgId
+    const isStateFull = msgType === MessageType.MSG_STATE_FULL || msgId === MessageId.STATE_FULL;
+    const isStateDelta = msgType === MessageType.MSG_STATE_DELTA || msgId === MessageId.STATE_DELTA;
+    const isPlayerJoined = msgType === MessageType.MSG_PLAYER_JOINED || msgId === MessageId.PLAYER_JOINED;
+    const isPlayerLeft = msgType === MessageType.MSG_PLAYER_LEFT || msgId === MessageId.PLAYER_LEFT;
+    const isRoomClosing = msgType === MessageType.MSG_ROOM_CLOSING || msgId === MessageId.ROOM_CLOSING;
+    const isError = msgType === MessageType.MSG_ERROR || msgId === MessageId.ERROR;
+    
     // 特殊消息处理
-    switch (msgId) {
-      case MessageId.STATE_FULL:
+    if (isStateFull) {
+      // 支持二进制编码和 JSON 两种格式
+      if (payload.binary && payload.data) {
+        // 二进制编码格式（来自 @gw/state encode）
+        this.triggerEvent('binaryState', {
+          data: new Uint8Array(payload.data),
+          compressed: payload.compressed,
+          originalSize: payload.originalSize,
+        });
+        // 同时设置一个占位状态，实际解码由业务层处理
+        if (!this.hasJoined) {
+          this.hasJoined = true;
+          this.triggerEvent('join');
+        }
+      } else {
+        // JSON 格式（向后兼容）
         this.setState(payload.state || payload);
         if (!this.hasJoined) {
           this.hasJoined = true;
           this.triggerEvent('join');
         }
-        break;
-        
-      case MessageId.STATE_DELTA:
-        // 增量更新（可选实现）
-        this.applyStateDelta(payload.delta || payload);
-        break;
-        
-      case MessageId.PLAYER_JOINED:
-      case MessageId.PLAYER_LEFT:
-        // 触发通用消息事件
-        this.triggerMessage(msgId, payload);
-        break;
-        
-      case MessageId.ROOM_CLOSING:
-        // 房间关闭
-        this.hasJoined = false;
-        this.triggerEvent('leave', 4000);
-        this.triggerMessage(msgId, payload);
-        this.dispose();
-        break;
-        
-      case MessageId.ERROR:
-        // 错误消息
-        this.triggerEvent('error', payload.code || 5000, payload.message || 'Unknown error');
-        break;
-        
-      default:
-        // 自定义游戏消息
-        this.triggerMessage(msgId, payload);
+      }
+      return;
     }
+    
+    if (isStateDelta) {
+      // 增量更新（可选实现）
+      this.applyStateDelta(payload.delta || payload);
+      return;
+    }
+    
+    if (isPlayerJoined || isPlayerLeft) {
+      // 触发通用消息事件
+      this.triggerMessage(msgType || msgId!, payload);
+      return;
+    }
+    
+    if (isRoomClosing) {
+      // 房间关闭
+      this.hasJoined = false;
+      this.triggerEvent('leave', 4000);
+      this.triggerMessage(msgType || msgId!, payload);
+      this.dispose();
+      return;
+    }
+    
+    if (isError) {
+      // 错误消息
+      this.triggerEvent('error', payload.code || 5000, payload.message || 'Unknown error');
+      return;
+    }
+    
+    // 自定义游戏消息
+    this.triggerMessage(msgType || msgId!, payload);
   }
   
   /**
@@ -278,8 +326,12 @@ export class Room<State = any> {
   /**
    * 触发消息事件
    */
-  private triggerMessage(type: number, payload: any): void {
-    // 数字类型的消息
+  /**
+   * 触发消息事件
+   * @param type 消息类型（字符串或数字）
+   */
+  private triggerMessage(type: number | string, payload: any): void {
+    // 按类型查找处理器
     const handlers = this.messageHandlers.get(type);
     if (handlers) {
       handlers.forEach(handler => {
@@ -388,27 +440,5 @@ export class Room<State = any> {
     }
     
     return result;
-  }
-  
-  /**
-   * 获取消息ID（字符串到数字的映射）
-   */
-  private getMessageId(type: string): number {
-    // 可以维护一个字符串到msgId的映射
-    // 这里简单使用字符串hash
-    return this.hashCode(type);
-  }
-  
-  /**
-   * 字符串哈希函数
-   */
-  private hashCode(str: string): number {
-    let hash = 0;
-    for (let i = 0; i < str.length; i++) {
-      const char = str.charCodeAt(i);
-      hash = ((hash << 5) - hash) + char;
-      hash = hash & hash; // Convert to 32bit integer
-    }
-    return Math.abs(hash) + MessageId.USER_MESSAGE_START;
   }
 }

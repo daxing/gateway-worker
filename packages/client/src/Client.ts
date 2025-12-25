@@ -3,7 +3,7 @@
  * 类似 Colyseus 的 Client API
  */
 
-import { MessageId } from '@gw/core';
+import { MessageId, MessageType } from '@gw/core';
 import { Room, RoomOptions } from './Room.js';
 import type {
   WsMessage,
@@ -203,7 +203,7 @@ export class Client {
       success: boolean; 
       userId?: string; 
       error?: string;
-    }>(MessageId.AUTH_REQ, { token });
+    }>(MessageType.MSG_AUTH, { token });
     
     if (response.success && response.userId) {
       this._userId = response.userId;
@@ -229,7 +229,7 @@ export class Client {
     
     // 触发所有房间的离开事件
     this._rooms.forEach(room => {
-      room.handleMessage(MessageId.ROOM_CLOSING, { reason: 'client_disconnect' });
+      room.handleMessage(MessageType.MSG_ROOM_CLOSING, undefined, { reason: 'client_disconnect' });
     });
     this._rooms.clear();
   }
@@ -275,7 +275,7 @@ export class Client {
         roomInfo?: { roomId: string; [key: string]: any };
         roomId?: string;
         error?: string;
-      }>(MessageId.CREATE_ROOM_REQ, { 
+      }>(MessageType.MSG_ROOM_CREATE, { 
         roomId, // 传递预生成的 roomId
         gameType: roomName,
         ...options 
@@ -330,7 +330,7 @@ export class Client {
         success?: boolean;
         roomId?: string;
         error?: string;
-      }>(MessageId.JOIN_ROOM_REQ, { 
+      }>(MessageType.MSG_ROOM_JOIN, { 
         roomId, 
         options 
       });
@@ -383,7 +383,7 @@ export class Client {
         roomInfo?: { roomId: string; [key: string]: any };
         created?: boolean;
         error?: string;
-      }>(MessageId.JOIN_OR_CREATE_REQ, { 
+      }>(MessageType.MSG_ROOM_JOIN_OR_CREATE, { 
         roomId,
         gameType: roomName,
         ...options 
@@ -428,7 +428,7 @@ export class Client {
   async getAvailableRooms(roomName?: string): Promise<any[]> {
     const response = await this.request<{ 
       rooms: any[];
-    }>(MessageId.ROOM_LIST_REQ, { gameType: roomName });
+    }>(MessageType.MSG_ROOM_LIST, { gameType: roomName });
     
     return response.rooms || [];
   }
@@ -466,26 +466,29 @@ export class Client {
   
   /**
    * 发送消息（不等待响应）
-   * @param msgId 消息ID
+   * @param msgIdOrType 消息ID（数字）或消息类型（字符串）
    * @param payload 消息内容
    * @param roomId 目标房间ID（多房间模式必须指定）
    */
-  send(msgId: number, payload: unknown = {}, roomId?: string): void {
+  send(msgIdOrType: number | string, payload: unknown = {}, roomId?: string): void {
     if (!this.ws || this.ws.readyState !== 1) { // 1 = OPEN
       throw new Error('Not connected');
     }
     
-    const message: WsMessage = { msgId, payload, roomId };
+    const message: WsMessage = typeof msgIdOrType === 'string'
+      ? { msgType: msgIdOrType, payload, roomId }
+      : { msgId: msgIdOrType, payload, roomId };
+    
     this.ws.send(JSON.stringify(message));
   }
   
   /**
    * 发送请求并等待响应
-   * @param msgId 消息ID
+   * @param msgIdOrType 消息ID（数字）或消息类型（字符串）
    * @param payload 消息内容
    * @param roomId 目标房间ID（多房间模式必须指定）
    */
-  request<T>(msgId: number, payload: unknown = {}, roomId?: string): Promise<T> {
+  request<T>(msgIdOrType: number | string, payload: unknown = {}, roomId?: string): Promise<T> {
     return new Promise((resolve, reject) => {
       if (!this.ws || this.ws.readyState !== 1) { // 1 = OPEN
         reject(new Error('Not connected'));
@@ -493,14 +496,18 @@ export class Client {
       }
       
       const reqId = `req_${++this.reqCounter}`;
-      const message: WsMessage = { msgId, payload, reqId, roomId };
+      const message: WsMessage = typeof msgIdOrType === 'string'
+        ? { msgType: msgIdOrType, payload, reqId, roomId }
+        : { msgId: msgIdOrType, payload, reqId, roomId };
       
-      // 计算响应msgId（请求msgId+1）
-      const responseMsgId = msgId + 1;
+      // 计算响应类型/ID
+      const responseKey = typeof msgIdOrType === 'string'
+        ? `msg_${this.getResponseType(msgIdOrType)}`
+        : `msg_${msgIdOrType + 1}`;
       
       const timer = setTimeout(() => {
         this.pendingRequests.delete(reqId);
-        this.pendingRequests.delete(`msg_${responseMsgId}`);
+        this.pendingRequests.delete(responseKey);
         reject(new Error('Request timeout'));
       }, this.options.requestTimeout);
       
@@ -513,15 +520,26 @@ export class Client {
       
       this.pendingRequests.set(reqId, resolver);
       // 注册msgId匹配，用于不返回reqId的服务器
-      // 存储响应msgId作为key
-      this.pendingRequests.set(`msg_${responseMsgId}`, resolver);
+      this.pendingRequests.set(responseKey, resolver);
       
       this.ws.send(JSON.stringify(message));
     });
   }
   
+  /**
+   * 获取请求对应的响应消息类型
+   */
+  private getResponseType(requestType: string): string {
+    // 请求类型通常是 gw:xxx 或 gw:room:xxx
+    // 响应类型是请求类型 + ':res'
+    if (requestType.endsWith(':res')) {
+      return requestType; // 已经是响应类型
+    }
+    return requestType + ':res';
+  }
+
   // ============ Event Handling ============
-  
+
   /**
    * 监听连接状态变化
    */
@@ -546,6 +564,8 @@ export class Client {
   private handleMessage(data: string): void {
     try {
       const message = JSON.parse(data) as WsMessage;
+      const msgType = message.msgType;
+      const msgId = message.msgId;
       
       // 处理请求响应（通过reqId匹配）
       if (message.reqId && this.pendingRequests.has(message.reqId)) {
@@ -556,11 +576,9 @@ export class Client {
         return;
       }
       
-      // 处理响应消息（通过msgId匹配，用于不返回reqId的服务器）
-      // AUTH_REQ(1001) -> AUTH_RES(1002)
-      // CREATE_ROOM_REQ(2001) -> CREATE_ROOM_RES(2002)
-      if (this.isResponseMessage(message.msgId)) {
-        const reqKey = `msg_${message.msgId}`;
+      // 处理响应消息（通过msgType匹配）
+      if (msgType) {
+        const reqKey = `msg_${msgType}`;
         if (this.pendingRequests.has(reqKey)) {
           const pending = this.pendingRequests.get(reqKey)!;
           this.pendingRequests.delete(reqKey);
@@ -570,18 +588,30 @@ export class Client {
         }
       }
       
-      // 处理心跳
-      if (message.msgId === MessageId.HEARTBEAT) {
-        this.send(MessageId.HEARTBEAT_ACK, {});
+      // 处理响应消息（通过msgId匹配，向后兼容）
+      if (msgId && this.isResponseMessage(msgId)) {
+        const reqKey = `msg_${msgId}`;
+        if (this.pendingRequests.has(reqKey)) {
+          const pending = this.pendingRequests.get(reqKey)!;
+          this.pendingRequests.delete(reqKey);
+          clearTimeout(pending.timer);
+          pending.resolve(message.payload);
+          return;
+        }
+      }
+      
+      // 处理心跳（支持两种格式）
+      if (msgType === MessageType.MSG_HEARTBEAT || msgId === MessageId.HEARTBEAT) {
+        this.send(MessageType.MSG_HEARTBEAT_ACK, {});
         return;
       }
       
-      if (message.msgId === MessageId.HEARTBEAT_ACK) {
+      if (msgType === MessageType.MSG_HEARTBEAT_ACK || msgId === MessageId.HEARTBEAT_ACK) {
         return;
       }
       
-      // 路由到房间处理
-      this.routeToRoom(message.msgId, message.payload);
+      // 路由到房间处理（同时传递msgType和msgId）
+      this.routeToRoom(msgType, msgId, message.payload);
       
     } catch (e) {
       console.error('[Client] Failed to parse message:', e);
@@ -605,12 +635,12 @@ export class Client {
     return responseMsgIds.includes(msgId);
   }
   
-  private routeToRoom(msgId: number, payload: any): void {
+  private routeToRoom(msgType: string | undefined, msgId: number | undefined, payload: any): void {
     // 如果payload包含roomId，路由到特定房间
     if (payload && typeof payload === 'object' && 'roomId' in payload) {
       const room = this._rooms.get(payload.roomId);
       if (room) {
-        room.handleMessage(msgId, payload);
+        room.handleMessage(msgType, msgId, payload);
         return;
       }
     }
@@ -619,19 +649,28 @@ export class Client {
     if (this._rooms.size === 1) {
       // 如果只有一个房间，直接路由
       const [room] = this._rooms.values();
-      room.handleMessage(msgId, payload);
+      room.handleMessage(msgType, msgId, payload);
     } else if (this._rooms.size > 1) {
       // 多个房间时，只广播特定消息
-      const broadcastMessages = [
+      const broadcastTypes: string[] = [
+        MessageType.MSG_STATE_FULL,
+        MessageType.MSG_STATE_DELTA,
+        MessageType.MSG_PLAYER_JOINED,
+        MessageType.MSG_PLAYER_LEFT,
+      ];
+      const broadcastMsgIds: number[] = [
         MessageId.STATE_FULL,
         MessageId.STATE_DELTA,
         MessageId.PLAYER_JOINED,
         MessageId.PLAYER_LEFT,
       ];
       
-      if (broadcastMessages.includes(msgId)) {
+      const shouldBroadcast = (msgType && broadcastTypes.includes(msgType)) ||
+                               (msgId && broadcastMsgIds.includes(msgId));
+      
+      if (shouldBroadcast) {
         this._rooms.forEach(room => {
-          room.handleMessage(msgId, payload);
+          room.handleMessage(msgType, msgId, payload);
         });
       }
     }
@@ -646,7 +685,7 @@ export class Client {
     
     // 通知所有房间
     this._rooms.forEach(room => {
-      room.handleMessage(MessageId.ROOM_CLOSING, { 
+      room.handleMessage(MessageType.MSG_ROOM_CLOSING, undefined, { 
         reason: 'disconnect',
         code,
         message: reason 

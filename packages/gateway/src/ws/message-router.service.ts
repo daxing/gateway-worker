@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { v4 as uuid } from 'uuid';
 import {
-  MessageId,
-  isRoomManagementMessage,
+  MessageType,
+  isBuiltinMessageType,
   RedisChannels,
   RedisKeys,
   ClientMessage,
@@ -29,24 +29,36 @@ export class MessageRouterService {
 
   /**
    * 处理客户端消息
+   * 
+   * 处理客户端消息
+   * 
+   * 使用字符串消息类型格式：{ type: 'gw:auth', payload: {...} }
    */
   async handleMessage(connection: Connection, message: ClientMessage): Promise<void> {
-    const { msgId, payload } = message;
+    // 提取消息类型
+    const msgType = message.msgType;
+    const payload = message.payload;
 
     // 更新活动时间
     this.connectionService.touch(connection.id);
 
-    // 鉴权消息：转发到Worker
-    if (msgId === MessageId.AUTH_REQ) {
+    // 必须有消息类型
+    if (!msgType) {
+      this.sendErrorByType(connection.id, 'INVALID_MESSAGE_FORMAT');
+      return;
+    }
+
+    // 认证消息
+    if (msgType === MessageType.AUTH) {
       await this.handleAuthRequest(connection, payload);
       return;
     }
 
-    // 心跳消息：Gateway直接处理
-    if (msgId === MessageId.HEARTBEAT) {
+    // 心跳消息
+    if (msgType === MessageType.HEARTBEAT) {
       const heartbeatPayload = payload as { timestamp: number };
-      this.connectionService.send(connection.id, MessageId.HEARTBEAT_ACK, {
-        timestamp: heartbeatPayload.timestamp,
+      this.connectionService.sendByType(connection.id, MessageType.HEARTBEAT_ACK, {
+        timestamp: heartbeatPayload?.timestamp,
         serverTime: Date.now(),
       });
       return;
@@ -54,36 +66,90 @@ export class MessageRouterService {
 
     // 未鉴权的连接，拒绝其他消息
     if (connection.status !== 'identified' && connection.status !== 'in-room') {
-      this.sendError(connection.id, 'NOT_AUTHENTICATED');
+      this.sendErrorByType(connection.id, 'NOT_AUTHENTICATED');
       return;
     }
 
     // 房间管理消息
-    if (isRoomManagementMessage(msgId)) {
-      await this.handleRoomManagement(connection, msgId, payload, message.roomId);
+    if (msgType === MessageType.ROOM_JOIN || msgType === MessageType.MSG_ROOM_JOIN_OR_CREATE) {
+      await this.handleJoinOrCreate(connection, payload, message.token);
+      return;
+    }
+    if (msgType === MessageType.ROOM_CREATE) {
+      await this.handleCreateRoom(connection, payload);
+      return;
+    }
+    if (msgType === MessageType.ROOM_LEAVE) {
+      await this.handleLeaveRoom(connection, payload, message.roomId);
+      return;
+    }
+    if (msgType === MessageType.ROOM_LIST) {
+      await this.handleRoomList(connection, payload);
+      return;
+    }
+    if (msgType === MessageType.RECONNECT) {
+      // TODO: 实现重连逻辑
+      this.sendErrorByType(connection.id, 'NOT_IMPLEMENTED');
       return;
     }
 
     // 游戏逻辑消息：转发到Worker
-    // 多房间模式：必须指定 roomId
-    // 单房间兼容：如果只在一个房间，可以不指定
-    this.logger.debug(`[GameMsg] msgId=${msgId}, message.roomId=${message.roomId}, connection.rooms.size=${connection.rooms?.size}, rooms=[${connection.rooms ? [...connection.rooms].join(',') : 'undefined'}]`);
-    
     const targetRoomId = message.roomId || (connection.rooms?.size === 1 ? [...connection.rooms][0] : undefined);
     
     if (!targetRoomId) {
-      this.logger.warn(`[GameMsg] ROOM_ID_REQUIRED: msgId=${msgId}`);
-      this.sendError(connection.id, 'ROOM_ID_REQUIRED');
+      this.sendErrorByType(connection.id, 'ROOM_ID_REQUIRED');
       return;
     }
     
     if (!connection.rooms?.has(targetRoomId)) {
-      this.logger.warn(`[GameMsg] NOT_IN_ROOM: targetRoomId=${targetRoomId}, rooms=[${connection.rooms ? [...connection.rooms].join(',') : 'undefined'}]`);
-      this.sendError(connection.id, 'NOT_IN_ROOM');
+      this.sendErrorByType(connection.id, 'NOT_IN_ROOM');
       return;
     }
     
-    await this.forwardToWorker(connection, msgId, payload, targetRoomId);
+    await this.forwardToWorkerByType(connection, msgType, payload, targetRoomId, message.token);
+  }
+
+  /**
+   * 发送错误消息
+   */
+  private sendErrorByType(connectionId: string, error: string): void {
+    this.connectionService.sendByType(connectionId, MessageType.ERROR, {
+      error,
+      serverTime: Date.now(),
+    });
+  }
+
+  /**
+   * 转发消息到 Worker
+   */
+  private async forwardToWorkerByType(
+    connection: Connection,
+    msgType: string,
+    payload: unknown,
+    roomId: string,
+    token?: string,
+  ): Promise<void> {
+    const workerId = await this.redisService.client.get(RedisKeys.roomWorker(roomId));
+
+    if (!workerId) {
+      this.sendErrorByType(connection.id, 'ROOM_NOT_FOUND');
+      return;
+    }
+
+    const message: GatewayToWorkerMessage = {
+      type: 'client-message',
+      requestId: uuid(),
+      gatewayId: this.configService.gatewayId,
+      connectionId: connection.id,
+      userId: connection.userId,
+      roomId,
+      msgType,
+      payload,
+      timestamp: Date.now(),
+      token,
+    };
+
+    await this.redisService.publish(RedisChannels.rpcWorker(workerId), message);
   }
 
   /**
@@ -91,7 +157,7 @@ export class MessageRouterService {
    */
   private async handleAuthRequest(connection: Connection, payload: unknown): Promise<void> {
     if (connection.status !== 'connected') {
-      this.connectionService.send(connection.id, MessageId.AUTH_RES, {
+      this.connectionService.sendByType(connection.id, MessageType.AUTH_FAIL, {
         success: false,
         error: 'INVALID_STATE',
         serverTime: Date.now(),
@@ -102,7 +168,7 @@ export class MessageRouterService {
     // 验证请求格式
     const parseResult = AuthRequestSchema.safeParse(payload);
     if (!parseResult.success) {
-      this.connectionService.send(connection.id, MessageId.AUTH_RES, {
+      this.connectionService.sendByType(connection.id, MessageType.AUTH_FAIL, {
         success: false,
         error: 'INVALID_PAYLOAD',
         serverTime: Date.now(),
@@ -116,7 +182,7 @@ export class MessageRouterService {
     const workerId = await this.selectAuthWorker();
     if (!workerId) {
       this.connectionService.updateStatus(connection.id, 'connected');
-      this.connectionService.send(connection.id, MessageId.AUTH_RES, {
+      this.connectionService.sendByType(connection.id, MessageType.AUTH_FAIL, {
         success: false,
         error: 'NO_WORKER_AVAILABLE',
         serverTime: Date.now(),
@@ -130,7 +196,7 @@ export class MessageRouterService {
       requestId: uuid(),
       gatewayId: this.configService.gatewayId,
       connectionId: connection.id,
-      msgId: MessageId.AUTH_REQ,
+      msgType: MessageType.AUTH,
       payload: parseResult.data,
       timestamp: Date.now(),
     };
@@ -139,30 +205,13 @@ export class MessageRouterService {
   }
 
   /**
-   * 处理房间管理消息
+   * 处理房间列表请求
    */
-  private async handleRoomManagement(
-    connection: Connection,
-    msgId: number,
-    payload: unknown,
-    roomId?: string,
-  ): Promise<void> {
-    switch (msgId) {
-      case MessageId.CREATE_ROOM_REQ:
-        await this.handleCreateRoom(connection, payload);
-        break;
-      case MessageId.JOIN_ROOM_REQ:
-        await this.handleJoinRoom(connection, payload);
-        break;
-      case MessageId.LEAVE_ROOM_REQ:
-        await this.handleLeaveRoom(connection, payload, roomId);
-        break;
-      case MessageId.JOIN_OR_CREATE_REQ:
-        await this.handleJoinOrCreate(connection, payload);
-        break;
-      default:
-        this.sendError(connection.id, 'UNKNOWN_MESSAGE');
-    }
+  private async handleRoomList(connection: Connection, payload: unknown): Promise<void> {
+    // TODO: 实现房间列表查询
+    this.connectionService.sendByType(connection.id, MessageType.MSG_ROOM_LIST_OK, {
+      rooms: [],
+    });
   }
 
   /**
@@ -171,7 +220,7 @@ export class MessageRouterService {
   private async handleCreateRoom(connection: Connection, payload: unknown): Promise<void> {
     const parseResult = CreateRoomRequestSchema.safeParse(payload);
     if (!parseResult.success) {
-      this.connectionService.send(connection.id, MessageId.CREATE_ROOM_RES, {
+      this.connectionService.sendByType(connection.id, MessageType.ROOM_CREATE_FAIL, {
         success: false,
         error: 'INVALID_PAYLOAD',
       });
@@ -186,7 +235,7 @@ export class MessageRouterService {
     // 选择合适的Worker
     const workerId = await this.selectWorker(gameType);
     if (!workerId) {
-      this.connectionService.send(connection.id, MessageId.CREATE_ROOM_RES, {
+      this.connectionService.sendByType(connection.id, MessageType.ROOM_CREATE_FAIL, {
         success: false,
         error: 'NO_WORKER_AVAILABLE',
       });
@@ -202,7 +251,7 @@ export class MessageRouterService {
 
     if (setResult === 0) {
       // key 已存在，说明房间已被创建
-      this.connectionService.send(connection.id, MessageId.CREATE_ROOM_RES, {
+      this.connectionService.sendByType(connection.id, MessageType.ROOM_CREATE_FAIL, {
         success: false,
         error: 'ROOM_ALREADY_EXISTS',
       });
@@ -217,7 +266,7 @@ export class MessageRouterService {
       connectionId: connection.id,
       userId: connection.userId,
       roomId,
-      msgId: MessageId.CREATE_ROOM_REQ,
+      msgType: MessageType.ROOM_CREATE,
       payload: { roomId, gameType, maxPlayers, config },
       timestamp: Date.now(),
     };
@@ -231,7 +280,7 @@ export class MessageRouterService {
   private async handleJoinRoom(connection: Connection, payload: unknown): Promise<void> {
     const parseResult = JoinRoomRequestSchema.safeParse(payload);
     if (!parseResult.success) {
-      this.connectionService.send(connection.id, MessageId.JOIN_ROOM_RES, {
+      this.connectionService.sendByType(connection.id, MessageType.ROOM_JOIN_FAIL, {
         success: false,
         error: 'INVALID_PAYLOAD',
       });
@@ -243,7 +292,7 @@ export class MessageRouterService {
     // 查询房间所在Worker
     const workerId = await this.redisService.client.get(RedisKeys.roomWorker(roomId));
     if (!workerId) {
-      this.connectionService.send(connection.id, MessageId.JOIN_ROOM_RES, {
+      this.connectionService.sendByType(connection.id, MessageType.ROOM_JOIN_FAIL, {
         success: false,
         error: 'ROOM_NOT_FOUND',
       });
@@ -258,7 +307,7 @@ export class MessageRouterService {
       connectionId: connection.id,
       userId: connection.userId,
       roomId,
-      msgId: MessageId.JOIN_ROOM_REQ,
+      msgType: MessageType.ROOM_JOIN,
       payload: parseResult.data,
       timestamp: Date.now(),
     };
@@ -279,7 +328,7 @@ export class MessageRouterService {
       (connection.rooms.size === 1 ? [...connection.rooms][0] : undefined);
     
     if (!targetRoomId) {
-      this.connectionService.send(connection.id, MessageId.LEAVE_ROOM_RES, {
+      this.connectionService.sendByType(connection.id, MessageType.MSG_ERROR, {
         success: false,
         error: 'ROOM_ID_REQUIRED',
       });
@@ -287,7 +336,7 @@ export class MessageRouterService {
     }
 
     if (!connection.rooms.has(targetRoomId)) {
-      this.connectionService.send(connection.id, MessageId.LEAVE_ROOM_RES, {
+      this.connectionService.sendByType(connection.id, MessageType.MSG_ERROR, {
         success: false,
         error: 'NOT_IN_ROOM',
       });
@@ -304,7 +353,7 @@ export class MessageRouterService {
         connectionId: connection.id,
         userId: connection.userId,
         roomId: targetRoomId,
-        msgId: MessageId.LEAVE_ROOM_REQ,
+        msgType: MessageType.ROOM_LEAVE,
         payload: { roomId: targetRoomId },
         timestamp: Date.now(),
       };
@@ -317,20 +366,20 @@ export class MessageRouterService {
    * 转发消息到Worker
    * 
    * @param connection 连接
-   * @param msgId 消息ID
+   * @param msgType 消息类型
    * @param payload 消息内容
    * @param roomId 目标房间ID
    */
   private async forwardToWorker(
     connection: Connection,
-    msgId: number,
+    msgType: string,
     payload: unknown,
     roomId: string,
   ): Promise<void> {
     const workerId = await this.redisService.client.get(RedisKeys.roomWorker(roomId));
 
     if (!workerId) {
-      this.sendError(connection.id, 'ROOM_NOT_FOUND');
+      this.sendErrorByType(connection.id, 'ROOM_NOT_FOUND');
       return;
     }
 
@@ -341,7 +390,7 @@ export class MessageRouterService {
       connectionId: connection.id,
       userId: connection.userId,
       roomId,
-      msgId,
+      msgType,
       payload,
       timestamp: Date.now(),
     };
@@ -384,11 +433,15 @@ export class MessageRouterService {
    * 2. 其他请求（返回值 > 1）等待创建完成
    * 3. 创建完成后，Worker 广播通知，所有等待者自动加入
    * 4. 所有请求都发送到同一个 Worker，由 Worker 统一处理
+   * 
+   * @param connection 客户端连接
+   * @param payload 请求载荷
+   * @param token 可选的认证令牌（用于 Room.onAuth）
    */
-  private async handleJoinOrCreate(connection: Connection, payload: unknown): Promise<void> {
+  private async handleJoinOrCreate(connection: Connection, payload: unknown, token?: string): Promise<void> {
     const parseResult = JoinOrCreateRequestSchema.safeParse(payload);
     if (!parseResult.success) {
-      this.connectionService.send(connection.id, MessageId.JOIN_OR_CREATE_RES, {
+      this.connectionService.sendByType(connection.id, MessageType.ROOM_JOIN_FAIL, {
         success: false,
         error: 'INVALID_PAYLOAD',
       });
@@ -401,7 +454,7 @@ export class MessageRouterService {
     const existingWorkerId = await this.redisService.client.get(RedisKeys.roomWorker(roomId));
     if (existingWorkerId) {
       // 房间已存在，直接加入
-      await this.forwardJoinRequest(connection, roomId, existingWorkerId, true);
+      await this.forwardJoinRequest(connection, roomId, existingWorkerId, true, token);
       return;
     }
 
@@ -436,7 +489,7 @@ export class MessageRouterService {
       if (!workerId) {
         // 清理锁
         await this.redisService.client.del(lockKey);
-        this.connectionService.send(connection.id, MessageId.JOIN_OR_CREATE_RES, {
+        this.connectionService.sendByType(connection.id, MessageType.ROOM_JOIN_FAIL, {
           success: false,
           error: 'NO_WORKER_AVAILABLE',
         });
@@ -456,7 +509,7 @@ export class MessageRouterService {
       }
       
       if (!workerId) {
-        this.connectionService.send(connection.id, MessageId.JOIN_OR_CREATE_RES, {
+        this.connectionService.sendByType(connection.id, MessageType.ROOM_JOIN_FAIL, {
           success: false,
           error: 'WORKER_SELECTION_TIMEOUT',
         });
@@ -475,7 +528,7 @@ export class MessageRouterService {
       connectionId: connection.id,
       userId: connection.userId,
       roomId,
-      msgId: MessageId.JOIN_OR_CREATE_REQ,
+      msgType: MessageType.MSG_ROOM_JOIN_OR_CREATE,
       payload: {
         roomId,
         gameType,
@@ -483,6 +536,7 @@ export class MessageRouterService {
         config,
         requestCount,
         waitTimeout,
+        token, // 传递认证令牌给 Worker（用于 Room.onAuth）
       },
       timestamp: Date.now(),
     };
@@ -492,14 +546,21 @@ export class MessageRouterService {
 
   /**
    * 转发加入请求（用于房间已存在时的 joinOrCreate）
+   * 
+   * @param connection 客户端连接
+   * @param roomId 房间ID
+   * @param workerId 目标Worker ID
+   * @param isJoinOrCreate 是否为 joinOrCreate 操作
+   * @param token 可选的认证令牌
    */
   private async forwardJoinRequest(
     connection: Connection,
     roomId: string,
     workerId: string,
     isJoinOrCreate: boolean,
+    token?: string,
   ): Promise<void> {
-    const msgId = isJoinOrCreate ? MessageId.JOIN_OR_CREATE_REQ : MessageId.JOIN_ROOM_REQ;
+    const msgType = isJoinOrCreate ? MessageType.MSG_ROOM_JOIN_OR_CREATE : MessageType.ROOM_JOIN;
     
     const message: GatewayToWorkerMessage = {
       type: 'client-message',
@@ -508,18 +569,11 @@ export class MessageRouterService {
       connectionId: connection.id,
       userId: connection.userId,
       roomId,
-      msgId,
-      payload: { roomId, requestCount: 0 }, // requestCount=0 表示房间已存在，直接加入
+      msgType,
+      payload: { roomId, requestCount: 0, token }, // requestCount=0 表示房间已存在，直接加入
       timestamp: Date.now(),
     };
 
     await this.redisService.publish(RedisChannels.rpcWorker(workerId), message);
-  }
-
-  /**
-   * 发送错误消息
-   */
-  private sendError(connectionId: string, error: string): void {
-    this.connectionService.send(connectionId, MessageId.ERROR, { error });
   }
 }

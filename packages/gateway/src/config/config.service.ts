@@ -12,6 +12,9 @@ export class ConfigService {
   readonly heartbeatInterval: number;
   readonly heartbeatTimeout: number;
   readonly maxConnections: number;
+  
+  /** 空闲连接超时（认证后未加入房间的超时时间，默认60秒） */
+  readonly idleConnectionTimeout: number;
 
   // 限流配置
   readonly connectionRateLimit: number;
@@ -29,6 +32,7 @@ export class ConfigService {
     this.heartbeatInterval = parseInt(process.env.GW_HEARTBEAT_INTERVAL || '30000', 10);
     this.heartbeatTimeout = parseInt(process.env.GW_HEARTBEAT_TIMEOUT || '90000', 10);
     this.maxConnections = parseInt(process.env.GW_MAX_CONNECTIONS || '10000', 10);
+    this.idleConnectionTimeout = parseInt(process.env.GW_IDLE_CONNECTION_TIMEOUT || '60000', 10);
 
     // 限流配置
     this.connectionRateLimit = parseInt(process.env.GW_CONNECTION_RATE_LIMIT || '100', 10);

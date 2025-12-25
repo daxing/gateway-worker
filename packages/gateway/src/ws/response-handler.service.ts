@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import {
-  MessageId,
+  MessageType,
   RedisChannels,
   RedisKeys,
   LUA_SET_SESSION,
@@ -72,7 +72,13 @@ export class ResponseHandlerService implements OnModuleInit {
   private async handleBroadcastMessage(messageStr: string): Promise<void> {
     try {
       const message: BroadcastMessage = JSON.parse(messageStr);
-      const { roomId, excludeUserId, msgId, payload } = message;
+      const { roomId, excludeUserId, msgType, payload } = message;
+      
+      // 确保有消息类型
+      if (!msgType) {
+        this.logger.warn('Broadcast message missing msgType');
+        return;
+      }
 
       // 获取房间成员
       const members = await this.redisService.client.hgetall(RedisKeys.roomMembers(roomId));
@@ -92,7 +98,8 @@ export class ResponseHandlerService implements OnModuleInit {
             const payloadWithRoom = typeof payload === 'object' && payload !== null
               ? { ...payload, roomId }
               : payload;
-            this.connectionService.send(member.connectionId, msgId, payloadWithRoom);
+            
+            this.connectionService.sendByType(member.connectionId, msgType, payloadWithRoom);
           }
         } catch {
           this.logger.error(`Failed to parse member data: ${memberData}`);
@@ -120,7 +127,7 @@ export class ResponseHandlerService implements OnModuleInit {
     if (!success || !userId) {
       // 鉴权失败，重置状态允许重试
       this.connectionService.updateStatus(connectionId, 'connected');
-      this.connectionService.send(connectionId, MessageId.AUTH_RES, {
+      this.connectionService.sendByType(connectionId, MessageType.AUTH_FAIL, {
         success: false,
         error: error || 'AUTH_FAILED',
         serverTime: Date.now(),
@@ -174,7 +181,7 @@ export class ResponseHandlerService implements OnModuleInit {
 
     // 只有非重复认证时才发送响应
     if (!isDuplicateAuth) {
-      this.connectionService.send(connectionId, MessageId.AUTH_RES, {
+      this.connectionService.sendByType(connectionId, MessageType.AUTH_OK, {
         success: true,
         userId,
         serverTime: Date.now(),
@@ -187,10 +194,10 @@ export class ResponseHandlerService implements OnModuleInit {
    * 处理客户端响应
    */
   private handleClientResponse(message: WorkerToGatewayMessage): void {
-    const { connectionId, msgId, payload } = message;
+    const { connectionId, msgType, payload } = message;
 
-    if (connectionId && msgId !== undefined) {
-      this.connectionService.send(connectionId, msgId, payload);
+    if (connectionId && msgType) {
+      this.connectionService.sendByType(connectionId, msgType, payload);
     }
   }
 
@@ -238,7 +245,7 @@ export class ResponseHandlerService implements OnModuleInit {
 
         // 如果是房间关闭导致的，通知客户端
         if (reason === 'room-disposed') {
-          this.connectionService.send(connectionId, MessageId.ROOM_CLOSING, {
+          this.connectionService.sendByType(connectionId, MessageType.ROOM_CLOSING, {
             roomId,
             reason: 'disposed',
           });
@@ -253,7 +260,7 @@ export class ResponseHandlerService implements OnModuleInit {
   private kickLocalConnection(connectionId: string, reason: string): void {
     const connection = this.connectionService.getConnection(connectionId);
     if (connection) {
-      this.connectionService.send(connectionId, MessageId.KICK_NOTIFY, { reason });
+      this.connectionService.sendByType(connectionId, MessageType.KICK_NOTIFY, { reason });
       this.connectionService.removeConnection(connectionId, reason);
     }
   }

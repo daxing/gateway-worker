@@ -46,14 +46,25 @@ export interface ErrorResponse {
 /**
  * WebSocket消息格式
  * 
+ * 支持两种消息ID格式：
+ * - msgType: 字符串类型（新格式，推荐）- 框架内置消息以 'gw:' 前缀
+ * - msgId: 数字类型（旧格式，向后兼容）
+ * 
  * 多房间模式：消息可以带 roomId 指定目标房间
  */
 export interface WsMessage<T = unknown> {
-  msgId: number;
+  /** 消息类型（字符串格式，推荐） */
+  msgType?: string;
+  /** 消息ID（数字格式，向后兼容） */
+  msgId?: number;
+  /** 消息内容 */
   payload: T;
+  /** 请求ID（用于请求-响应匹配） */
   reqId?: string;
   /** 目标房间ID（多房间模式必须指定） */
   roomId?: string;
+  /** 认证令牌（仅用于认证和加入房间） */
+  token?: string;
 }
 
 /**

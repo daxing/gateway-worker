@@ -1,6 +1,6 @@
 import { GameRoom } from '../game-room';
 import { ClientProxy } from '../client-proxy';
-import { MessageId } from '@gw/core';
+import { MessageType } from '@gw/core';
 
 /**
  * EchoRoom - 示例游戏房间
@@ -29,13 +29,13 @@ export class EchoRoom extends GameRoom {
     console.log(`[EchoRoom] User ${client.userId} joined room ${this.roomId}`);
     
     // 通知其他玩家有新玩家加入
-    await this.broadcast(MessageId.PLAYER_JOINED, {
+    await this.broadcast(MessageType.MSG_PLAYER_JOIN, {
       userId: client.userId,
       playerCount: this.players.size,
     }, client.userId);
 
     // 发送历史消息给新加入的玩家
-    await client.send(MessageId.STATE_FULL, {
+    await client.send(MessageType.MSG_STATE_FULL, {
       type: 'history',
       messages: this.messageHistory.slice(-20), // 最近20条
       players: Array.from(this.players.keys()),
@@ -47,26 +47,26 @@ export class EchoRoom extends GameRoom {
     console.log(`[EchoRoom] User ${client.userId} left room ${this.roomId}, reason: ${reason}`);
     
     // 通知其他玩家
-    await this.broadcast(MessageId.PLAYER_LEFT, {
+    await this.broadcast(MessageType.MSG_PLAYER_LEAVE, {
       userId: client.userId,
       playerCount: this.players.size,
       reason,
     });
   }
 
-  async onMessage(client: ClientProxy, msgId: number, payload: unknown): Promise<void> {
-    console.log(`[EchoRoom] Message from ${client.userId}: msgId=${msgId}`);
+  async onMessage(client: ClientProxy, msgType: string, payload: unknown): Promise<void> {
+    console.log(`[EchoRoom] Message from ${client.userId}: msgType=${msgType}`);
 
-    switch (msgId) {
-      case MessageId.CHAT_MESSAGE:
+    switch (msgType) {
+      case 'chat':
         await this.handleChat(client, payload as { message: string });
         break;
 
       default:
         // Echo: 将消息广播给所有玩家
-        await this.broadcast(MessageId.ACTION_RESULT, {
+        await this.broadcast('game:action:result', {
           from: client.userId,
-          msgId,
+          msgType,
           payload,
           timestamp: Date.now(),
         });
@@ -92,6 +92,6 @@ export class EchoRoom extends GameRoom {
     }
 
     // 广播聊天消息
-    await this.broadcast(MessageId.CHAT_BROADCAST, chatMessage);
+    await this.broadcast('chat:broadcast', chatMessage);
   }
 }

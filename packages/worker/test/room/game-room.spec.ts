@@ -13,7 +13,7 @@ class TestRoom extends GameRoom {
   public onMessageCalled = false;
   public onDisposeCalled = false;
   public lastClient: ClientProxy | null = null;
-  public lastMsgId: number = 0;
+  public lastMsgType: string = '';
   public lastPayload: unknown = null;
 
   async onCreate(options: Record<string, unknown>): Promise<void> {
@@ -30,10 +30,10 @@ class TestRoom extends GameRoom {
     this.lastClient = client;
   }
 
-  async onMessage(client: ClientProxy, msgId: number, payload: unknown): Promise<void> {
+  async onMessage(client: ClientProxy, msgType: string, payload: unknown): Promise<void> {
     this.onMessageCalled = true;
     this.lastClient = client;
-    this.lastMsgId = msgId;
+    this.lastMsgType = msgType;
     this.lastPayload = payload;
   }
 
@@ -224,10 +224,10 @@ describe('GameRoom', () => {
       room.addPlayer(client1, { userId: client1.userId, joinedAt: Date.now() });
       room.addPlayer(client2, { userId: client2.userId, joinedAt: Date.now() });
 
-      await room.broadcast(3001, { message: 'hello' });
+      await room.broadcast('game:action', { message: 'hello' });
 
-      expect(client1.send).toHaveBeenCalledWith(3001, { message: 'hello' });
-      expect(client2.send).toHaveBeenCalledWith(3001, { message: 'hello' });
+      expect(client1.send).toHaveBeenCalledWith('game:action', { message: 'hello' });
+      expect(client2.send).toHaveBeenCalledWith('game:action', { message: 'hello' });
     });
 
     it('should exclude specified user', async () => {
@@ -237,10 +237,10 @@ describe('GameRoom', () => {
       room.addPlayer(client1, { userId: client1.userId, joinedAt: Date.now() });
       room.addPlayer(client2, { userId: client2.userId, joinedAt: Date.now() });
 
-      await room.broadcast(3001, { message: 'hello' }, client1.userId);
+      await room.broadcast('game:action', { message: 'hello' }, client1.userId);
 
       expect(client1.send).not.toHaveBeenCalled();
-      expect(client2.send).toHaveBeenCalledWith(3001, { message: 'hello' });
+      expect(client2.send).toHaveBeenCalledWith('game:action', { message: 'hello' });
     });
   });
 

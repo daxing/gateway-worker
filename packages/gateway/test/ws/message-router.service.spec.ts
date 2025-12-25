@@ -3,7 +3,7 @@ import { MessageRouterService } from '../../src/ws/message-router.service';
 import { ConfigService } from '../../src/config/config.service';
 import { RedisService } from '../../src/redis/redis.service';
 import { ConnectionService } from '../../src/connection/connection.service';
-import { MessageId, Connection } from '@gw/core';
+import { MessageType, Connection } from '@gw/core';
 
 describe('MessageRouterService', () => {
   let service: MessageRouterService;
@@ -37,6 +37,7 @@ describe('MessageRouterService', () => {
     connectionService = {
       touch: jest.fn(),
       send: jest.fn().mockReturnValue(true),
+      sendByType: jest.fn().mockReturnValue(true),
       updateStatus: jest.fn(),
       setRoom: jest.fn(),
       getConnection: jest.fn(),
@@ -60,7 +61,7 @@ describe('MessageRouterService', () => {
       };
 
       const message = {
-        msgId: MessageId.HEARTBEAT,
+        msgType: MessageType.MSG_HEARTBEAT,
         payload: { timestamp: 1234567890 },
       };
 
@@ -70,9 +71,9 @@ describe('MessageRouterService', () => {
       expect(connectionService.touch).toHaveBeenCalledWith(connection.id);
 
       // 应该直接响应心跳
-      expect(connectionService.send).toHaveBeenCalledWith(
+      expect(connectionService.sendByType).toHaveBeenCalledWith(
         connection.id,
-        MessageId.HEARTBEAT_ACK,
+        MessageType.MSG_HEARTBEAT_ACK,
         expect.objectContaining({
           timestamp: 1234567890,
           serverTime: expect.any(Number),
@@ -95,15 +96,15 @@ describe('MessageRouterService', () => {
       };
 
       const message = {
-        msgId: MessageId.AUTH_REQ,
+        msgType: MessageType.MSG_AUTH,
         payload: { token: 'test-token' },
       };
 
       await service.handleMessage(connection, message);
 
-      expect(connectionService.send).toHaveBeenCalledWith(
+      expect(connectionService.sendByType).toHaveBeenCalledWith(
         connection.id,
-        MessageId.AUTH_RES,
+        MessageType.MSG_AUTH_FAIL,
         expect.objectContaining({
           success: false,
           error: 'INVALID_STATE',
@@ -121,15 +122,15 @@ describe('MessageRouterService', () => {
       };
 
       const message = {
-        msgId: MessageId.AUTH_REQ,
+        msgType: MessageType.MSG_AUTH,
         payload: {}, // 缺少必需的 token 字段
       };
 
       await service.handleMessage(connection, message);
 
-      expect(connectionService.send).toHaveBeenCalledWith(
+      expect(connectionService.sendByType).toHaveBeenCalledWith(
         connection.id,
-        MessageId.AUTH_RES,
+        MessageType.MSG_AUTH_FAIL,
         expect.objectContaining({
           success: false,
           error: 'INVALID_PAYLOAD',
@@ -151,7 +152,7 @@ describe('MessageRouterService', () => {
       (redisService.client.srandmember as jest.Mock).mockResolvedValue(mockWorkerId);
 
       const message = {
-        msgId: MessageId.AUTH_REQ,
+        msgType: MessageType.MSG_AUTH,
         payload: { token: 'valid-token' },
       };
 
@@ -167,7 +168,7 @@ describe('MessageRouterService', () => {
           type: 'auth',
           gatewayId: mockGatewayId,
           connectionId: connection.id,
-          msgId: MessageId.AUTH_REQ,
+          msgType: MessageType.MSG_AUTH,
         }),
       );
     });
@@ -185,15 +186,15 @@ describe('MessageRouterService', () => {
       (redisService.client.smembers as jest.Mock).mockResolvedValue([]);
 
       const message = {
-        msgId: MessageId.AUTH_REQ,
+        msgType: MessageType.MSG_AUTH,
         payload: { token: 'valid-token' },
       };
 
       await service.handleMessage(connection, message);
 
-      expect(connectionService.send).toHaveBeenCalledWith(
+      expect(connectionService.sendByType).toHaveBeenCalledWith(
         connection.id,
-        MessageId.AUTH_RES,
+        MessageType.MSG_AUTH_FAIL,
         expect.objectContaining({
           success: false,
           error: 'NO_WORKER_AVAILABLE',
@@ -213,15 +214,15 @@ describe('MessageRouterService', () => {
       };
 
       const message = {
-        msgId: MessageId.CREATE_ROOM_REQ,
+        msgType: MessageType.MSG_ROOM_CREATE,
         payload: { gameType: 'echo' },
       };
 
       await service.handleMessage(connection, message);
 
-      expect(connectionService.send).toHaveBeenCalledWith(
+      expect(connectionService.sendByType).toHaveBeenCalledWith(
         connection.id,
-        MessageId.ERROR,
+        MessageType.MSG_ERROR,
         expect.objectContaining({
           error: 'NOT_AUTHENTICATED',
         }),
@@ -241,15 +242,15 @@ describe('MessageRouterService', () => {
       };
 
       const message = {
-        msgId: MessageId.CREATE_ROOM_REQ,
+        msgType: MessageType.MSG_ROOM_CREATE,
         payload: {}, // 缺少 gameType
       };
 
       await service.handleMessage(connection, message);
 
-      expect(connectionService.send).toHaveBeenCalledWith(
+      expect(connectionService.sendByType).toHaveBeenCalledWith(
         connection.id,
-        MessageId.CREATE_ROOM_RES,
+        MessageType.MSG_ROOM_CREATE_FAIL,
         expect.objectContaining({
           success: false,
           error: 'INVALID_PAYLOAD',
@@ -271,15 +272,15 @@ describe('MessageRouterService', () => {
       (redisService.client.smembers as jest.Mock).mockResolvedValue([]);
 
       const message = {
-        msgId: MessageId.CREATE_ROOM_REQ,
+        msgType: MessageType.MSG_ROOM_CREATE,
         payload: { gameType: 'echo', maxPlayers: 10 },
       };
 
       await service.handleMessage(connection, message);
 
-      expect(connectionService.send).toHaveBeenCalledWith(
+      expect(connectionService.sendByType).toHaveBeenCalledWith(
         connection.id,
-        MessageId.CREATE_ROOM_RES,
+        MessageType.MSG_ROOM_CREATE_FAIL,
         expect.objectContaining({
           success: false,
           error: 'NO_WORKER_AVAILABLE',
@@ -303,15 +304,15 @@ describe('MessageRouterService', () => {
       (redisService.client.setnx as jest.Mock).mockResolvedValue(0);
 
       const message = {
-        msgId: MessageId.CREATE_ROOM_REQ,
+        msgType: MessageType.MSG_ROOM_CREATE,
         payload: { roomId: 'existing-room', gameType: 'echo', maxPlayers: 10 },
       };
 
       await service.handleMessage(connection, message);
 
-      expect(connectionService.send).toHaveBeenCalledWith(
+      expect(connectionService.sendByType).toHaveBeenCalledWith(
         connection.id,
-        MessageId.CREATE_ROOM_RES,
+        MessageType.MSG_ROOM_CREATE_FAIL,
         expect.objectContaining({
           success: false,
           error: 'ROOM_ALREADY_EXISTS',
@@ -335,7 +336,7 @@ describe('MessageRouterService', () => {
       (redisService.client.setnx as jest.Mock).mockResolvedValue(1);
 
       const message = {
-        msgId: MessageId.CREATE_ROOM_REQ,
+        msgType: MessageType.MSG_ROOM_CREATE,
         payload: { gameType: 'echo', maxPlayers: 10, config: {} },
       };
 
@@ -345,7 +346,7 @@ describe('MessageRouterService', () => {
         expect.stringContaining('worker'),
         expect.objectContaining({
           type: 'client-message',
-          msgId: MessageId.CREATE_ROOM_REQ,
+          msgType: MessageType.MSG_ROOM_CREATE,
           userId: 'user-1',
         }),
       );
@@ -367,15 +368,15 @@ describe('MessageRouterService', () => {
       (redisService.client.get as jest.Mock).mockResolvedValue(null);
 
       const message = {
-        msgId: MessageId.JOIN_ROOM_REQ,
+        msgType: MessageType.MSG_ROOM_JOIN,
         payload: { roomId: 'non-existent-room' },
       };
 
       await service.handleMessage(connection, message);
 
-      expect(connectionService.send).toHaveBeenCalledWith(
+      expect(connectionService.sendByType).toHaveBeenCalledWith(
         connection.id,
-        MessageId.JOIN_ROOM_RES,
+        MessageType.MSG_ROOM_JOIN_FAIL,
         expect.objectContaining({
           success: false,
           error: 'ROOM_NOT_FOUND',
@@ -397,7 +398,7 @@ describe('MessageRouterService', () => {
       (redisService.client.get as jest.Mock).mockResolvedValue(mockWorkerId);
 
       const message = {
-        msgId: MessageId.JOIN_ROOM_REQ,
+        msgType: MessageType.MSG_ROOM_JOIN,
         payload: { roomId: 'room-123' },
       };
 
@@ -407,7 +408,7 @@ describe('MessageRouterService', () => {
         expect.stringContaining('worker'),
         expect.objectContaining({
           type: 'client-message',
-          msgId: MessageId.JOIN_ROOM_REQ,
+          msgType: MessageType.MSG_ROOM_JOIN,
           roomId: 'room-123',
         }),
       );
@@ -427,15 +428,15 @@ describe('MessageRouterService', () => {
       };
 
       const message = {
-        msgId: MessageId.LEAVE_ROOM_REQ,
+        msgType: MessageType.MSG_ROOM_LEAVE,
         payload: {},
       };
 
       await service.handleMessage(connection, message);
 
-      expect(connectionService.send).toHaveBeenCalledWith(
+      expect(connectionService.sendByType).toHaveBeenCalledWith(
         connection.id,
-        MessageId.LEAVE_ROOM_RES,
+        MessageType.MSG_ERROR,
         expect.objectContaining({
           success: false,
           error: 'NOT_IN_ROOM',
@@ -457,7 +458,7 @@ describe('MessageRouterService', () => {
       (redisService.client.get as jest.Mock).mockResolvedValue(mockWorkerId);
 
       const message = {
-        msgId: MessageId.LEAVE_ROOM_REQ,
+        msgType: MessageType.MSG_ROOM_LEAVE,
         payload: {},
       };
 
@@ -467,7 +468,7 @@ describe('MessageRouterService', () => {
         expect.stringContaining('worker'),
         expect.objectContaining({
           type: 'client-message',
-          msgId: MessageId.LEAVE_ROOM_REQ,
+          msgType: MessageType.MSG_ROOM_LEAVE,
           roomId: 'room-123',
         }),
       );
@@ -487,15 +488,15 @@ describe('MessageRouterService', () => {
       };
 
       const message = {
-        msgId: MessageId.CHAT_MESSAGE,
+        msgType: 'chat',
         payload: { message: 'Hello!' },
       };
 
       await service.handleMessage(connection, message);
 
-      expect(connectionService.send).toHaveBeenCalledWith(
+      expect(connectionService.sendByType).toHaveBeenCalledWith(
         connection.id,
-        MessageId.ERROR,
+        MessageType.MSG_ERROR,
         expect.objectContaining({
           error: 'NOT_IN_ROOM',
         }),
@@ -516,7 +517,7 @@ describe('MessageRouterService', () => {
       (redisService.client.get as jest.Mock).mockResolvedValue(mockWorkerId);
 
       const message = {
-        msgId: MessageId.CHAT_MESSAGE,
+        msgType: 'chat',
         payload: { message: 'Hello!' },
       };
 
@@ -526,7 +527,7 @@ describe('MessageRouterService', () => {
         expect.stringContaining('worker'),
         expect.objectContaining({
           type: 'client-message',
-          msgId: MessageId.CHAT_MESSAGE,
+          msgType: 'chat',
           userId: 'user-1',
           roomId: 'room-123',
         }),

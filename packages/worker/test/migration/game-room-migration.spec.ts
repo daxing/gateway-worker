@@ -39,9 +39,9 @@ class TestRoom extends GameRoom {
     delete this.gameState.scores[client.userId];
   }
 
-  async onMessage(client: ClientProxy, msgId: number, payload: unknown): Promise<void> {
+  async onMessage(client: ClientProxy, msgType: string, payload: unknown): Promise<void> {
     // 简单的消息处理
-    if (msgId === 3001) {
+    if (msgType === 'add:score') {
       // 增加分数
       this.gameState.scores[client.userId] = (this.gameState.scores[client.userId] || 0) + 1;
     }

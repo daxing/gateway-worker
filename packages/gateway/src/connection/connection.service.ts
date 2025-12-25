@@ -72,6 +72,7 @@ export class ConnectionService {
     const conn = this.connections.get(connectionId);
     if (conn) {
       conn.userId = userId;
+      conn.identifiedAt = Date.now();  // 记录认证时间
       this.userConnections.set(userId, connectionId);
     }
   }
@@ -146,12 +147,25 @@ export class ConnectionService {
   }
 
   /**
-   * 发送消息给连接
+   * 发送消息给连接（旧格式，使用 msgId）
    */
   send(connectionId: string, msgId: number, payload: unknown): boolean {
     const socket = this.sockets.get(connectionId);
     if (socket && socket.readyState === WebSocket.OPEN) {
       const message = JSON.stringify({ msgId, payload });
+      socket.send(message);
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * 发送消息给连接（新格式，使用 type 字符串）
+   */
+  sendByType(connectionId: string, type: string, payload: unknown): boolean {
+    const socket = this.sockets.get(connectionId);
+    if (socket && socket.readyState === WebSocket.OPEN) {
+      const message = JSON.stringify({ type, payload });
       socket.send(message);
       return true;
     }
@@ -224,6 +238,31 @@ export class ConnectionService {
     }
 
     return timedOut;
+  }
+
+  /**
+   * 检查空闲连接（认证后但未加入任何房间）
+   * 
+   * @param idleTimeoutMs 空闲超时毫秒数
+   * @returns 需要清理的连接ID列表
+   */
+  checkIdleConnections(idleTimeoutMs: number): string[] {
+    const now = Date.now();
+    const idle: string[] = [];
+
+    for (const [id, conn] of this.connections) {
+      // 只检查已认证但未在任何房间的连接
+      if (
+        conn.status === 'identified' &&
+        conn.identifiedAt &&
+        conn.rooms.size === 0 &&
+        now - conn.identifiedAt > idleTimeoutMs
+      ) {
+        idle.push(id);
+      }
+    }
+
+    return idle;
   }
 
   /**

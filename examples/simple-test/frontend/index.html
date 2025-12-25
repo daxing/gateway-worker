@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gateway-Worker 测试界面</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { 
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #1a1a2e; 
+      color: #eee;
+      min-height: 100vh;
+    }
+    
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    
+    header {
+      text-align: center;
+      margin-bottom: 30px;
+      padding: 20px;
+      background: linear-gradient(135deg, #16213e 0%, #0f3460 100%);
+      border-radius: 12px;
+    }
+    
+    header h1 { color: #00d9ff; margin-bottom: 10px; }
+    header p { color: #888; }
+    
+    .main-grid {
+      display: grid;
+      grid-template-columns: 300px 1fr 300px;
+      gap: 20px;
+    }
+    
+    @media (max-width: 1200px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+    
+    .panel {
+      background: #16213e;
+      border-radius: 12px;
+      padding: 20px;
+      border: 1px solid #0f3460;
+    }
+    
+    .panel h2 {
+      color: #00d9ff;
+      margin-bottom: 15px;
+      font-size: 1.1rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    
+    .panel h2::before {
+      content: '';
+      width: 4px;
+      height: 20px;
+      background: #00d9ff;
+      border-radius: 2px;
+    }
+    
+    /* 连接控制 */
+    .control-group {
+      margin-bottom: 15px;
+    }
+    
+    .control-group label {
+      display: block;
+      color: #888;
+      font-size: 0.85rem;
+      margin-bottom: 5px;
+    }
+    
+    input, select, button {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #0f3460;
+      border-radius: 8px;
+      background: #0f3460;
+      color: #eee;
+      font-size: 0.9rem;
+    }
+    
+    input:focus, select:focus {
+      outline: none;
+      border-color: #00d9ff;
+    }
+    
+    button {
+      cursor: pointer;
+      background: linear-gradient(135deg, #00d9ff 0%, #0086a8 100%);
+      border: none;
+      font-weight: 600;
+      transition: all 0.2s;
+    }
+    
+    button:hover { opacity: 0.9; transform: translateY(-1px); }
+    button:active { transform: translateY(0); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    
+    .btn-danger { background: linear-gradient(135deg, #ff4757 0%, #c92a3a 100%); }
+    .btn-success { background: linear-gradient(135deg, #2ed573 0%, #1e9e50 100%); }
+    .btn-secondary { background: #333; }
+    
+    /* 状态指示 */
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 0.8rem;
+      background: #333;
+    }
+    
+    .status-badge.connected { background: #2ed573; color: #000; }
+    .status-badge.disconnected { background: #ff4757; }
+    .status-badge.in-room { background: #00d9ff; color: #000; }
+    
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    
+    /* 玩家列表 */
+    .player-list {
+      list-style: none;
+    }
+    
+    .player-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px;
+      background: #0f3460;
+      border-radius: 8px;
+      margin-bottom: 8px;
+    }
+    
+    .player-avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #00d9ff 0%, #0086a8 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+      font-size: 0.9rem;
+    }
+    
+    .player-info { flex: 1; }
+    .player-name { font-weight: 600; }
+    .player-id { font-size: 0.75rem; color: #888; }
+    .player-you { color: #00d9ff; font-size: 0.7rem; }
+    
+    /* 房间状态 */
+    .room-state {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+    
+    .state-item {
+      background: #0f3460;
+      padding: 15px;
+      border-radius: 8px;
+      text-align: center;
+    }
+    
+    .state-value {
+      font-size: 1.8rem;
+      font-weight: bold;
+      color: #00d9ff;
+    }
+    
+    .state-label {
+      font-size: 0.75rem;
+      color: #888;
+      margin-top: 4px;
+    }
+    
+    /* 计数器控制 */
+    .counter-controls {
+      display: flex;
+      gap: 10px;
+    }
+    
+    .counter-controls button {
+      flex: 1;
+      font-size: 1.5rem;
+      padding: 15px;
+    }
+    
+    /* 消息区域 */
+    .message-log {
+      height: 400px;
+      overflow-y: auto;
+      background: #0a0a1a;
+      border-radius: 8px;
+      padding: 10px;
+      font-family: 'Monaco', 'Consolas', monospace;
+      font-size: 0.8rem;
+    }
+    
+    .log-entry {
+      padding: 4px 8px;
+      border-radius: 4px;
+      margin-bottom: 4px;
+    }
+    
+    .log-entry.send { background: rgba(0, 217, 255, 0.1); border-left: 3px solid #00d9ff; }
+    .log-entry.receive { background: rgba(46, 213, 115, 0.1); border-left: 3px solid #2ed573; }
+    .log-entry.error { background: rgba(255, 71, 87, 0.1); border-left: 3px solid #ff4757; }
+    .log-entry.system { background: rgba(136, 136, 136, 0.1); border-left: 3px solid #888; }
+    
+    .log-time { color: #666; margin-right: 8px; }
+    .log-type { font-weight: bold; margin-right: 8px; }
+    
+    /* 聊天输入 */
+    .chat-input {
+      display: flex;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    
+    .chat-input input { flex: 1; }
+    .chat-input button { width: auto; padding: 10px 20px; }
+    
+    /* 客户端标签页 */
+    .client-tabs {
+      display: flex;
+      gap: 5px;
+      margin-bottom: 15px;
+      flex-wrap: wrap;
+    }
+    
+    .client-tab {
+      padding: 8px 16px;
+      background: #0f3460;
+      border: none;
+      border-radius: 8px 8px 0 0;
+      color: #888;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+    
+    .client-tab.active {
+      background: #16213e;
+      color: #00d9ff;
+    }
+    
+    .client-tab .status-indicator {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+      margin-left: 6px;
+    }
+    
+    .client-tab .status-indicator.connected { background: #2ed573; }
+    .client-tab .status-indicator.disconnected { background: #ff4757; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🎮 Gateway-Worker 测试界面</h1>
+      <p>多客户端实时测试工具</p>
+    </header>
+    
+    <div class="main-grid">
+      <!-- 左侧：连接控制 -->
+      <div class="panel">
+        <h2>连接控制</h2>
+        
+        <div class="control-group">
+          <label>Gateway 地址</label>
+          <input type="text" id="gatewayUrl" value="ws://localhost:18080">
+        </div>
+        
+        <div class="control-group">
+          <label>用户 ID</label>
+          <input type="text" id="userId" value="" placeholder="留空自动生成">
+        </div>
+        
+        <div class="control-group">
+          <label>显示名称</label>
+          <input type="text" id="playerName" value="" placeholder="留空自动生成">
+        </div>
+        
+        <div class="control-group">
+          <label>房间 ID (可选)</label>
+          <input type="text" id="roomId" value="" placeholder="留空自动创建">
+        </div>
+        
+        <div class="control-group">
+          <button id="btnAddClient" class="btn-success">+ 添加客户端</button>
+        </div>
+        
+        <hr style="border-color: #0f3460; margin: 20px 0;">
+        
+        <h2>当前客户端</h2>
+        <div class="client-tabs" id="clientTabs"></div>
+        
+        <div id="currentClientInfo">
+          <p style="color: #888; text-align: center; padding: 20px;">
+            点击"添加客户端"开始测试
+          </p>
+        </div>
+      </div>
+      
+      <!-- 中间：消息日志 -->
+      <div class="panel">
+        <h2>消息日志</h2>
+        <div class="message-log" id="messageLog"></div>
+        <div class="chat-input">
+          <input type="text" id="chatInput" placeholder="输入消息..." disabled>
+          <button id="btnSendChat" disabled>发送</button>
+        </div>
+      </div>
+      
+      <!-- 右侧：房间状态 -->
+      <div class="panel">
+        <h2>房间状态</h2>
+        
+        <div id="roomStatePanel">
+          <p style="color: #888; text-align: center; padding: 20px;">
+            加入房间后显示状态
+          </p>
+        </div>
+        
+        <div id="counterControls" style="display: none; margin-top: 20px;">
+          <h2 style="margin-top: 10px;">计数器控制</h2>
+          <div class="counter-controls">
+            <button id="btnDecrement" class="btn-danger">−</button>
+            <button id="btnIncrement" class="btn-success">+</button>
+          </div>
+        </div>
+        
+        <div id="playersPanel" style="display: none; margin-top: 20px;">
+          <h2 style="margin-top: 10px;">在线玩家</h2>
+          <ul class="player-list" id="playerList"></ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    // 消息ID定义（与后端一致）
+    const MessageId = {
+      AUTH_REQ: 1001,
+      AUTH_RES: 1002,
+      HEARTBEAT: 1003,
+      HEARTBEAT_ACK: 1004,
+      JOIN_OR_CREATE_REQ: 2009,
+      JOIN_OR_CREATE_RES: 2010,
+      LEAVE_ROOM_REQ: 2005,
+      LEAVE_ROOM_RES: 2006,
+      STATE_FULL: 4001,
+      STATE_DELTA: 4002,
+      PLAYER_JOINED: 4003,
+      PLAYER_LEFT: 4004,
+      ERROR: 5000,
+    };
+    
+    const TestMessageId = {
+      PING: 3001,
+      COUNTER_INC: 3002,
+      COUNTER_DEC: 3003,
+      SET_NAME: 3004,
+      BROADCAST_MSG: 3005,
+      PONG: 3101,
+      COUNTER_CHANGED: 3102,
+      NAME_CHANGED: 3103,
+      USER_MESSAGE: 3104,
+    };
+    
+    // 客户端管理
+    const clients = new Map();
+    let activeClientId = null;
+    let clientCounter = 0;
+    
+    // DOM 元素
+    const elements = {
+      gatewayUrl: document.getElementById('gatewayUrl'),
+      userId: document.getElementById('userId'),
+      playerName: document.getElementById('playerName'),
+      roomId: document.getElementById('roomId'),
+      btnAddClient: document.getElementById('btnAddClient'),
+      clientTabs: document.getElementById('clientTabs'),
+      currentClientInfo: document.getElementById('currentClientInfo'),
+      messageLog: document.getElementById('messageLog'),
+      chatInput: document.getElementById('chatInput'),
+      btnSendChat: document.getElementById('btnSendChat'),
+      roomStatePanel: document.getElementById('roomStatePanel'),
+      counterControls: document.getElementById('counterControls'),
+      playersPanel: document.getElementById('playersPanel'),
+      playerList: document.getElementById('playerList'),
+      btnIncrement: document.getElementById('btnIncrement'),
+      btnDecrement: document.getElementById('btnDecrement'),
+    };
+    
+    // 日志函数
+    function log(type, msgType, data) {
+      const time = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+      const entry = document.createElement('div');
+      entry.className = `log-entry ${type}`;
+      entry.innerHTML = `
+        <span class="log-time">${time}</span>
+        <span class="log-type">${msgType}</span>
+        <span>${typeof data === 'object' ? JSON.stringify(data) : data}</span>
+      `;
+      elements.messageLog.appendChild(entry);
+      elements.messageLog.scrollTop = elements.messageLog.scrollHeight;
+    }
+    
+    // 简单的 WebSocket 客户端
+    class SimpleClient {
+      constructor(id, url, userId, playerName) {
+        this.id = id;
+        this.url = url;
+        this.userId = userId;
+        this.playerName = playerName;
+        this.ws = null;
+        this.isConnected = false;
+        this.isAuthenticated = false;
+        this.roomId = null;
+        this.roomState = null;
+        this.pendingRequests = new Map();
+        this.requestCounter = 0;
+      }
+      
+      connect() {
+        return new Promise((resolve, reject) => {
+          this.ws = new WebSocket(this.url);
+          
+          this.ws.onopen = () => {
+            this.isConnected = true;
+            log('system', 'CONNECTED', `Client ${this.id} 已连接`);
+            updateClientTab(this.id);
+            resolve();
+          };
+          
+          this.ws.onclose = (event) => {
+            this.isConnected = false;
+            this.isAuthenticated = false;
+            log('system', 'DISCONNECTED', `Client ${this.id} 断开连接: ${event.reason || 'Unknown'}`);
+            updateClientTab(this.id);
+          };
+          
+          this.ws.onerror = (error) => {
+            log('error', 'ERROR', `Client ${this.id} 连接错误`);
+            reject(error);
+          };
+          
+          this.ws.onmessage = (event) => {
+            try {
+              const msg = JSON.parse(event.data);
+              this.handleMessage(msg);
+            } catch (e) {
+              log('error', 'PARSE_ERROR', e.message);
+            }
+          };
+        });
+      }
+      
+      send(msgId, payload = {}, roomId = null) {
+        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+          log('error', 'SEND_ERROR', '未连接');
+          return;
+        }
+        
+        const message = { msgId, payload };
+        if (roomId) message.roomId = roomId;
+        
+        this.ws.send(JSON.stringify(message));
+        log('send', `MSG[${msgId}]`, payload);
+      }
+      
+      handleMessage(msg) {
+        const { msgId, payload } = msg;
+        log('receive', `MSG[${msgId}]`, payload);
+        
+        switch (msgId) {
+          case MessageId.AUTH_RES:
+            this.isAuthenticated = payload.success;
+            if (payload.success) {
+              this.userId = payload.userId;
+              log('system', 'AUTH', `认证成功: ${this.userId}`);
+            }
+            updateClientTab(this.id);
+            break;
+            
+          case MessageId.JOIN_OR_CREATE_RES:
+            if (payload.success) {
+              this.roomId = payload.roomId;
+              log('system', 'ROOM', `加入房间: ${this.roomId}`);
+              updateRoomUI();
+            }
+            updateClientTab(this.id);
+            break;
+            
+          case MessageId.STATE_FULL:
+            this.roomState = payload.state || payload;
+            log('system', 'STATE', '收到完整状态');
+            updateRoomUI();
+            break;
+            
+          case MessageId.STATE_DELTA:
+            // 简化处理增量更新
+            if (payload.patches) {
+              log('system', 'DELTA', `收到 ${payload.patches.length} 个补丁`);
+            }
+            break;
+            
+          case MessageId.PLAYER_JOINED:
+            log('system', 'PLAYER+', `玩家加入: ${payload.userId}`);
+            break;
+            
+          case MessageId.PLAYER_LEFT:
+            log('system', 'PLAYER-', `玩家离开: ${payload.userId}`);
+            break;
+            
+          case TestMessageId.COUNTER_CHANGED:
+            if (this.roomState) {
+              this.roomState.counter = payload.counter;
+              updateRoomUI();
+            }
+            break;
+            
+          case TestMessageId.USER_MESSAGE:
+            log('receive', 'CHAT', `${payload.from}: ${payload.content}`);
+            break;
+            
+          case TestMessageId.PONG:
+            const rtt = Date.now() - payload.clientTimestamp;
+            log('system', 'PONG', `RTT: ${rtt}ms`);
+            break;
+        }
+      }
+      
+      async auth() {
+        this.send(MessageId.AUTH_REQ, { userId: this.userId });
+      }
+      
+      async joinOrCreate(roomId, options = {}) {
+        this.send(MessageId.JOIN_OR_CREATE_REQ, {
+          roomId: roomId || undefined,
+          gameType: 'test',
+          ...options,
+        });
+      }
+      
+      disconnect() {
+        if (this.ws) {
+          this.ws.close();
+        }
+      }
+    }
+    
+    // 添加客户端
+    async function addClient() {
+      const url = elements.gatewayUrl.value;
+      const userId = elements.userId.value || `user_${Date.now().toString(36)}`;
+      const playerName = elements.playerName.value || `Player${++clientCounter}`;
+      const roomId = elements.roomId.value || undefined;
+      
+      const clientId = `client_${clientCounter}`;
+      const client = new SimpleClient(clientId, url, userId, playerName);
+      
+      try {
+        log('system', 'CONNECTING', `创建客户端 ${clientId}...`);
+        await client.connect();
+        
+        clients.set(clientId, client);
+        activeClientId = clientId;
+        
+        // 创建标签页
+        createClientTab(clientId, playerName);
+        
+        // 认证
+        await client.auth();
+        
+        // 等待认证完成
+        await new Promise(r => setTimeout(r, 500));
+        
+        // 加入房间
+        await client.joinOrCreate(roomId, { name: playerName });
+        
+        // 清空输入
+        elements.userId.value = '';
+        elements.playerName.value = '';
+        
+        // 启用聊天
+        elements.chatInput.disabled = false;
+        elements.btnSendChat.disabled = false;
+        
+      } catch (error) {
+        log('error', 'ERROR', error.message);
+      }
+    }
+    
+    // 创建客户端标签页
+    function createClientTab(clientId, name) {
+      const tab = document.createElement('button');
+      tab.className = 'client-tab active';
+      tab.dataset.clientId = clientId;
+      tab.innerHTML = `${name} <span class="status-indicator connected"></span>`;
+      tab.onclick = () => selectClient(clientId);
+      
+      // 取消其他标签的 active 状态
+      elements.clientTabs.querySelectorAll('.client-tab').forEach(t => t.classList.remove('active'));
+      
+      elements.clientTabs.appendChild(tab);
+    }
+    
+    // 更新客户端标签
+    function updateClientTab(clientId) {
+      const client = clients.get(clientId);
+      if (!client) return;
+      
+      const tab = elements.clientTabs.querySelector(`[data-client-id="${clientId}"]`);
+      if (!tab) return;
+      
+      const indicator = tab.querySelector('.status-indicator');
+      if (indicator) {
+        indicator.className = `status-indicator ${client.isConnected ? 'connected' : 'disconnected'}`;
+      }
+    }
+    
+    // 选择客户端
+    function selectClient(clientId) {
+      activeClientId = clientId;
+      elements.clientTabs.querySelectorAll('.client-tab').forEach(t => {
+        t.classList.toggle('active', t.dataset.clientId === clientId);
+      });
+      updateRoomUI();
+    }
+    
+    // 更新房间UI
+    function updateRoomUI() {
+      const client = clients.get(activeClientId);
+      if (!client || !client.roomState) {
+        elements.roomStatePanel.innerHTML = '<p style="color: #888; text-align: center; padding: 20px;">等待房间状态...</p>';
+        elements.counterControls.style.display = 'none';
+        elements.playersPanel.style.display = 'none';
+        return;
+      }
+      
+      const state = client.roomState;
+      
+      // 房间状态
+      elements.roomStatePanel.innerHTML = `
+        <div class="room-state">
+          <div class="state-item">
+            <div class="state-value">${state.counter || 0}</div>
+            <div class="state-label">计数器</div>
+          </div>
+          <div class="state-item">
+            <div class="state-value">${state.players?.length || 0}</div>
+            <div class="state-label">玩家数</div>
+          </div>
+          <div class="state-item" style="grid-column: span 2;">
+            <div class="state-value" style="font-size: 1rem;">${state.roomName || '-'}</div>
+            <div class="state-label">房间名称</div>
+          </div>
+        </div>
+      `;
+      
+      // 显示控制
+      elements.counterControls.style.display = 'block';
+      elements.playersPanel.style.display = 'block';
+      
+      // 玩家列表
+      elements.playerList.innerHTML = (state.players || []).map(p => `
+        <li class="player-item">
+          <div class="player-avatar">${(p.name || 'P')[0].toUpperCase()}</div>
+          <div class="player-info">
+            <div class="player-name">${p.name || 'Unknown'} ${p.userId === client.userId ? '<span class="player-you">(你)</span>' : ''}</div>
+            <div class="player-id">${p.userId}</div>
+          </div>
+        </li>
+      `).join('');
+    }
+    
+    // 发送聊天消息
+    function sendChat() {
+      const client = clients.get(activeClientId);
+      if (!client || !client.roomId) return;
+      
+      const content = elements.chatInput.value.trim();
+      if (!content) return;
+      
+      client.send(TestMessageId.BROADCAST_MSG, { content }, client.roomId);
+      elements.chatInput.value = '';
+    }
+    
+    // 计数器操作
+    function incrementCounter() {
+      const client = clients.get(activeClientId);
+      if (!client || !client.roomId) return;
+      client.send(TestMessageId.COUNTER_INC, { amount: 1 }, client.roomId);
+    }
+    
+    function decrementCounter() {
+      const client = clients.get(activeClientId);
+      if (!client || !client.roomId) return;
+      client.send(TestMessageId.COUNTER_DEC, { amount: 1 }, client.roomId);
+    }
+    
+    // 事件绑定
+    elements.btnAddClient.onclick = addClient;
+    elements.btnSendChat.onclick = sendChat;
+    elements.chatInput.onkeypress = (e) => { if (e.key === 'Enter') sendChat(); };
+    elements.btnIncrement.onclick = incrementCounter;
+    elements.btnDecrement.onclick = decrementCounter;
+    
+    // 初始化
+    log('system', 'READY', '测试界面已就绪');
+  </script>
+</body>
+</html>

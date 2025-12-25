@@ -2,9 +2,10 @@ import { Injectable, OnModuleInit, Logger } from '@nestjs/common';
 import {
   GatewayToWorkerMessage,
   WorkerToGatewayMessage,
-  MessageId,
+  MessageType,
   RedisChannels,
   RedisKeys,
+  AuthContext,
 } from '@gw/core';
 import { RedisService } from '../redis/redis.service';
 import { ConfigService } from '../config/config.service';
@@ -38,7 +39,7 @@ export class MessageHandlerService implements OnModuleInit {
   private async handleMessage(rawMessage: string): Promise<void> {
     try {
       const msg = JSON.parse(rawMessage) as GatewayToWorkerMessage;
-      this.logger.debug(`Received message type=${msg.type} msgId=${msg.msgId} from gateway ${msg.gatewayId}`);
+      this.logger.debug(`Received message type=${msg.type} msgType=${msg.msgType} from gateway ${msg.gatewayId}`);
 
       // 检查熔断器状态
       const canProcess = this.circuitBreaker.canProcess();
@@ -86,7 +87,7 @@ export class MessageHandlerService implements OnModuleInit {
       type: 'client-response',
       workerId: this.workerId,
       connectionId: msg.connectionId,
-      msgId: MessageId.ERROR,
+      msgType: MessageType.MSG_ERROR,
       payload: { success: false, error },
       timestamp: Date.now(),
     };
@@ -114,40 +115,34 @@ export class MessageHandlerService implements OnModuleInit {
   private async handleClientMessage(msg: GatewayToWorkerMessage): Promise<void> {
     const userId = msg.userId!;
     const roomId = msg.roomId;
+    const msgType = msg.msgType;
 
-    // 根据 msgId 路由到不同处理逻辑
-    switch (msg.msgId) {
-      case MessageId.CREATE_ROOM_REQ:
+    // 根据 msgType 路由到不同处理逻辑
+    switch (msgType) {
+      case MessageType.MSG_ROOM_CREATE:
         await this.handleCreateRoom(msg, userId);
         break;
 
-      case MessageId.JOIN_ROOM_REQ:
+      case MessageType.MSG_ROOM_JOIN:
         await this.handleJoinRoom(msg, userId);
         break;
 
-      case MessageId.JOIN_OR_CREATE_REQ:
+      case MessageType.MSG_ROOM_JOIN_OR_CREATE:
         await this.handleJoinOrCreate(msg, userId);
         break;
 
-      case MessageId.LEAVE_ROOM_REQ:
+      case MessageType.MSG_ROOM_LEAVE:
         await this.handleLeaveRoom(msg, userId, roomId!);
         break;
 
-      case MessageId.PLAYER_ACTION:
-      case MessageId.CHAT_MESSAGE:
-        await this.handleRoomMessage(msg, userId, roomId!);
-        break;
-
       default:
-        // 检查是否为游戏相关消息 (msgId >= 3000)
-        if (msg.msgId >= MessageId.USER_MESSAGE_START) {
-          if (roomId) {
-            await this.handleRoomMessage(msg, userId, roomId);
-          } else {
-            this.logger.warn(`Game message ${msg.msgId} received without roomId`);
-          }
+        // 其他消息类型（游戏自定义消息）
+        if (msgType && roomId) {
+          await this.handleRoomMessage(msg, userId, roomId);
+        } else if (msgType) {
+          this.logger.warn(`Message ${msgType} received without roomId`);
         } else {
-          this.logger.warn(`Unhandled msgId: ${msg.msgId}`);
+          this.logger.warn(`Message received without msgType`);
         }
     }
   }
@@ -182,7 +177,7 @@ export class MessageHandlerService implements OnModuleInit {
         requestId: msg.requestId,
         workerId: this.workerId,
         connectionId: msg.connectionId,
-        msgId: MessageId.CREATE_ROOM_RES,
+        msgType: MessageType.MSG_ROOM_CREATE_OK,
         payload: { roomId: actualRoomId, gameType },
         timestamp: Date.now(),
       };
@@ -193,12 +188,25 @@ export class MessageHandlerService implements OnModuleInit {
         requestId: msg.requestId,
         workerId: this.workerId,
         connectionId: msg.connectionId,
-        msgId: MessageId.ERROR,
+        msgType: MessageType.MSG_ROOM_CREATE_FAIL,
         payload: { error: 'Failed to create room' },
         timestamp: Date.now(),
       };
       await this.sendToGateway(msg.gatewayId, response);
     }
+  }
+
+  /**
+   * 构建认证上下文
+   */
+  private buildAuthContext(msg: GatewayToWorkerMessage): AuthContext {
+    return {
+      connectionId: msg.connectionId,
+      gatewayId: msg.gatewayId,
+      token: msg.token,
+      ip: msg.clientIp,
+      timestamp: msg.timestamp,
+    };
   }
 
   private async handleJoinRoom(msg: GatewayToWorkerMessage, userId: string): Promise<void> {
@@ -214,7 +222,7 @@ export class MessageHandlerService implements OnModuleInit {
         requestId: msg.requestId,
         workerId: this.workerId,
         connectionId: msg.connectionId,
-        msgId: MessageId.ERROR,
+        msgType: MessageType.MSG_ROOM_JOIN_FAIL,
         payload: { error: 'Room not found' },
         timestamp: Date.now(),
       };
@@ -230,14 +238,23 @@ export class MessageHandlerService implements OnModuleInit {
       this.workerId,
     );
 
-    const success = await this.roomManager.joinRoom(room, client, options);
+    // 构建认证上下文
+    const authContext = this.buildAuthContext(msg);
+    
+    // 传递 token 到 options 中（如果有）
+    const joinOptions = { ...options };
+    if (msg.token) {
+      joinOptions.token = msg.token;
+    }
+
+    const success = await this.roomManager.joinRoom(room, client, joinOptions, authContext);
 
     const response: WorkerToGatewayMessage = {
       type: 'client-response',
       requestId: msg.requestId,
       workerId: this.workerId,
       connectionId: msg.connectionId,
-      msgId: MessageId.JOIN_ROOM_RES,
+      msgType: success ? MessageType.MSG_ROOM_JOIN_OK : MessageType.MSG_ROOM_JOIN_FAIL,
       payload: success ? { success: true, roomId } : { success: false, error: 'Failed to join room' },
       timestamp: Date.now(),
     };
@@ -318,7 +335,7 @@ export class MessageHandlerService implements OnModuleInit {
         requestId: msg.requestId,
         workerId: this.workerId,
         connectionId: msg.connectionId,
-        msgId: MessageId.JOIN_OR_CREATE_RES,
+        msgType: MessageType.MSG_ROOM_JOIN_OK,
         payload: {
           success: true,
           created: true,
@@ -345,7 +362,7 @@ export class MessageHandlerService implements OnModuleInit {
         requestId: msg.requestId,
         workerId: this.workerId,
         connectionId: msg.connectionId,
-        msgId: MessageId.JOIN_OR_CREATE_RES,
+        msgType: MessageType.MSG_ROOM_JOIN_FAIL,
         payload: { success: false, error: 'Failed to create room' },
         timestamp: Date.now(),
       };
@@ -378,7 +395,7 @@ export class MessageHandlerService implements OnModuleInit {
           requestId: msg.requestId,
           workerId: this.workerId,
           connectionId: msg.connectionId,
-          msgId: MessageId.JOIN_OR_CREATE_RES,
+          msgType: success ? MessageType.MSG_ROOM_JOIN_OK : MessageType.MSG_ROOM_JOIN_FAIL,
           payload: success
             ? {
                 success: true,
@@ -407,7 +424,7 @@ export class MessageHandlerService implements OnModuleInit {
       requestId: msg.requestId,
       workerId: this.workerId,
       connectionId: msg.connectionId,
-      msgId: MessageId.JOIN_OR_CREATE_RES,
+      msgType: MessageType.MSG_ROOM_JOIN_FAIL,
       payload: { success: false, error: 'WAIT_TIMEOUT' },
       timestamp: Date.now(),
     };
@@ -434,7 +451,7 @@ export class MessageHandlerService implements OnModuleInit {
         requestId: msg.requestId,
         workerId: this.workerId,
         connectionId: msg.connectionId,
-        msgId: MessageId.JOIN_OR_CREATE_RES,
+        msgType: MessageType.MSG_ROOM_JOIN_FAIL,
         payload: { success: false, error: 'Room not found' },
         timestamp: Date.now(),
       };
@@ -449,7 +466,7 @@ export class MessageHandlerService implements OnModuleInit {
       requestId: msg.requestId,
       workerId: this.workerId,
       connectionId: msg.connectionId,
-      msgId: MessageId.JOIN_OR_CREATE_RES,
+      msgType: success ? MessageType.MSG_ROOM_JOIN_OK : MessageType.MSG_ROOM_JOIN_FAIL,
       payload: success
         ? {
             success: true,
@@ -493,7 +510,7 @@ export class MessageHandlerService implements OnModuleInit {
         requestId: msg.requestId,
         workerId: this.workerId,
         connectionId: msg.connectionId,
-        msgId: MessageId.LEAVE_ROOM_RES,
+        msgType: MessageType.MSG_ROOM_LEAVE_OK,
         payload: { success: true, roomId },
         timestamp: Date.now(),
       };
@@ -505,7 +522,7 @@ export class MessageHandlerService implements OnModuleInit {
         requestId: msg.requestId,
         workerId: this.workerId,
         connectionId: msg.connectionId,
-        msgId: MessageId.LEAVE_ROOM_RES,
+        msgType: MessageType.MSG_ERROR,
         payload: { success: false, error: 'Room not found' },
         timestamp: Date.now(),
       };
@@ -530,8 +547,13 @@ export class MessageHandlerService implements OnModuleInit {
       return;
     }
 
-    // 将消息传递给房间处理
-    await room.onMessage(client, msg.msgId, msg.payload);
+    // 将消息传递给房间处理（使用 msgType 字符串类型）
+    const msgType = msg.msgType;
+    if (msgType) {
+      await room.onMessage(client, msgType, msg.payload);
+    } else {
+      this.logger.warn(`Message missing msgType for room ${roomId}`);
+    }
   }
 
   private async handleClientDisconnect(msg: GatewayToWorkerMessage): Promise<void> {

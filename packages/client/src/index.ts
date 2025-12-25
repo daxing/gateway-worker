@@ -56,8 +56,8 @@ export type {
   ReconnectInfo,
 } from './types.js';
 
-// Re-export MessageId from core
-export { MessageId } from '@gw/core';
+// Re-export MessageId and MessageType from core
+export { MessageId, MessageType } from '@gw/core';
 
 // Default export
 export { Client as default } from './Client.js';

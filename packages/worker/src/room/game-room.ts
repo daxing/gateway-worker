@@ -1,6 +1,28 @@
-import { RoomStatus, PlayerInfo, RoomSnapshot, MessageId } from '@gw/core';
+import { RoomStatus, PlayerInfo, RoomSnapshot, AuthContext, ServerError, MessageType } from '@gw/core';
 import { ClientProxy } from './client-proxy';
 import type { State, Patch, EncodedState } from '@gw/state';
+
+/**
+ * 状态编码配置
+ * 参考 Colyseus 设计：使用二进制编码而非 JSON 切片
+ */
+export interface StateEncodingOptions {
+  /** 是否使用二进制编码（默认 true，使用 @gw/state 的 encode 方法） */
+  useBinaryEncoding: boolean;
+  /** 是否压缩大状态（默认 true） */
+  compressLargeState: boolean;
+  /** 触发压缩的阈值字节数（默认 4KB） */
+  compressionThreshold: number;
+}
+
+const DEFAULT_ENCODING_OPTIONS: StateEncodingOptions = {
+  useBinaryEncoding: true,
+  compressLargeState: true,
+  compressionThreshold: 4 * 1024, // 4KB
+};
+
+// 导出认证相关类型供子类使用
+export { AuthContext, ServerError } from '@gw/core';
 
 /**
  * 游戏房间抽象基类
@@ -31,6 +53,9 @@ export abstract class GameRoom<T = any> {
   protected state: T | null = null;
   private stateSyncInterval: NodeJS.Timeout | null = null;
   private stateSyncRate = 50; // 默认50ms
+  
+  // 状态编码配置（参考 Colyseus 设计）
+  protected stateEncodingOptions: StateEncodingOptions = { ...DEFAULT_ENCODING_OPTIONS };
 
   constructor(
     roomId: string,
@@ -45,6 +70,44 @@ export abstract class GameRoom<T = any> {
     this.createdAt = Date.now();
   }
 
+  // ============ 静态鉴权（Colyseus 风格，推荐） ============
+
+  /**
+   * 静态认证方法（推荐）
+   * 
+   * 在创建房间实例前验证用户身份，适合需要在加入前验证 token 的场景。
+   * 
+   * @param token - 客户端传入的认证 token
+   * @param options - 加入房间的选项
+   * @param context - 认证上下文，包含 IP、headers 等信息
+   * @returns 返回用户数据（truthy）允许加入，返回 falsy 或抛出错误拒绝加入
+   * 
+   * @example
+   * ```typescript
+   * static async onAuth(token: string, options: any, context: AuthContext) {
+   *   // 验证 JWT
+   *   const user = await JWT.verify(token);
+   *   if (!user) throw new ServerError('INVALID_TOKEN', 'Token 无效');
+   *   
+   *   // 验证房间密码
+   *   if (options.password !== 'secret') {
+   *     throw new ServerError('WRONG_PASSWORD', '密码错误');
+   *   }
+   *   
+   *   // 返回用户数据，会附加到 client.auth
+   *   return { userId: user.id, username: user.name };
+   * }
+   * ```
+   */
+  static async onAuth(
+    token: string,
+    options: Record<string, unknown>,
+    context: AuthContext
+  ): Promise<unknown> {
+    // 默认实现：信任 Gateway 层的认证
+    return true;
+  }
+
   // ============ 生命周期钩子 ============
 
   /**
@@ -53,16 +116,57 @@ export abstract class GameRoom<T = any> {
   abstract onCreate(options: Record<string, unknown>): Promise<void>;
 
   /**
-   * 验证玩家是否可以加入
+   * 实例鉴权方法（需要访问房间状态时使用）
+   * 
+   * 如果同时定义了 static onAuth 和实例 onAuth，两者都会被调用。
+   * static onAuth 先执行，通过后再执行实例 onAuth。
+   * 
+   * @param client - 客户端代理，包含 userId、auth 等信息
+   * @param options - 加入房间的选项
+   * @param context - 认证上下文
+   * @returns true 允许加入，false 或抛出错误拒绝加入
+   * 
+   * @example
+   * ```typescript
+   * async onAuth(client, options, context) {
+   *   // 检查是否在黑名单
+   *   if (this.blacklist.has(client.userId)) {
+   *     await client.send(MessageType.ERROR, { 
+   *       code: 'BANNED', 
+   *       message: '你已被封禁' 
+   *     });
+   *     return false;
+   *   }
+   *   
+   *   // 检查房间密码
+   *   if (this.config.password && options.password !== this.config.password) {
+   *     throw new ServerError('WRONG_PASSWORD', '密码错误');
+   *   }
+   *   
+   *   return true;
+   * }
+   * ```
    */
-  async onAuth(client: ClientProxy, options: Record<string, unknown>): Promise<boolean> {
+  async onAuth(
+    client: ClientProxy,
+    options: Record<string, unknown>,
+    context?: AuthContext
+  ): Promise<boolean> {
     return true;
   }
 
   /**
    * 玩家加入后调用
+   * 
+   * @param client - 客户端代理
+   * @param options - 加入房间的选项
+   * @param auth - 来自 static onAuth 的返回值（如果定义了 static onAuth）
    */
-  abstract onJoin(client: ClientProxy, options: Record<string, unknown>): Promise<void>;
+  abstract onJoin(
+    client: ClientProxy,
+    options: Record<string, unknown>,
+    auth?: unknown
+  ): Promise<void>;
 
   /**
    * 玩家离开时调用
@@ -71,8 +175,11 @@ export abstract class GameRoom<T = any> {
 
   /**
    * 收到玩家消息时调用
+   * @param client - 客户端代理
+   * @param msgType - 消息类型（字符串）
+   * @param payload - 消息载荷
    */
-  abstract onMessage(client: ClientProxy, msgId: number, payload: unknown): Promise<void>;
+  abstract onMessage(client: ClientProxy, msgType: string, payload: unknown): Promise<void>;
 
   /**
    * 房间销毁前调用
@@ -140,20 +247,20 @@ export abstract class GameRoom<T = any> {
   /**
    * 广播给所有玩家
    */
-  async broadcast(msgId: number, payload: unknown, excludeUserId?: string): Promise<void> {
+  async broadcast(msgType: string, payload: unknown, excludeUserId?: string): Promise<void> {
     for (const [userId, client] of this.players) {
       if (excludeUserId && userId === excludeUserId) continue;
-      await client.send(msgId, payload);
+      await client.send(msgType, payload);
     }
   }
   
   /**
    * 发送消息给特定玩家
    */
-  async send(userId: string, msgId: number, payload: unknown): Promise<void> {
+  async send(userId: string, msgType: string, payload: unknown): Promise<void> {
     const client = this.players.get(userId);
     if (client) {
-      await client.send(msgId, payload);
+      await client.send(msgType, payload);
     }
   }
   
@@ -193,7 +300,7 @@ export abstract class GameRoom<T = any> {
       if (patches.length === 0) return;
       
       // 广播增量更新
-      await this.broadcast(MessageId.STATE_DELTA, {
+      await this.broadcast(MessageType.MSG_STATE_DELTA, {
         patches,
       });
       
@@ -205,7 +312,19 @@ export abstract class GameRoom<T = any> {
   }
   
   /**
+   * 设置状态编码配置
+   */
+  setStateEncodingOptions(options: Partial<StateEncodingOptions>): void {
+    this.stateEncodingOptions = { ...this.stateEncodingOptions, ...options };
+  }
+  
+  /**
    * 发送完整状态给特定玩家
+   * 
+   * 参考 Colyseus 设计：
+   * 1. 优先使用二进制编码（@gw/state 的 encode 方法）
+   * 2. 如果状态实现了 encode(true)，使用二进制格式
+   * 3. 否则回退到 JSON 格式
    */
   async sendFullState(userId: string): Promise<void> {
     if (!this.state) return;
@@ -214,16 +333,42 @@ export abstract class GameRoom<T = any> {
     if (!client) return;
     
     const stateObj = this.state as any;
-    let stateData: any;
     
-    // 如果是 State 实例，使用 toJSON
+    // 优先使用二进制编码（如果状态支持）
+    if (this.stateEncodingOptions.useBinaryEncoding && typeof stateObj.encode === 'function') {
+      try {
+        // 使用 @gw/state 的 encode(true) 获取二进制完整状态
+        const encoded: EncodedState = stateObj.encode(true, {
+          compressionOptions: {
+            forceCompress: this.stateEncodingOptions.compressLargeState,
+            compressionThreshold: this.stateEncodingOptions.compressionThreshold,
+          }
+        });
+        
+        // 发送二进制编码的状态
+        await client.send(MessageType.MSG_STATE_FULL, {
+          binary: true,
+          data: Array.from(encoded.data), // Uint8Array 转为普通数组以便序列化
+          compressed: encoded.compressed,
+          originalSize: encoded.originalSize,
+        });
+        return;
+      } catch (e) {
+        // 二进制编码失败，回退到 JSON
+        console.warn(`[GameRoom] Binary encoding failed, falling back to JSON:`, e);
+      }
+    }
+    
+    // 回退：使用 JSON 格式
+    let stateData: any;
     if (typeof stateObj.toJSON === 'function') {
       stateData = stateObj.toJSON();
     } else {
       stateData = this.state;
     }
     
-    await client.send(MessageId.STATE_FULL, {
+    await client.send(MessageType.MSG_STATE_FULL, {
+      binary: false,
       state: stateData,
     });
   }
