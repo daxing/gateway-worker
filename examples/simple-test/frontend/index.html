@@ -283,7 +283,7 @@
         
         <div class="control-group">
           <label>Gateway 地址</label>
-          <input type="text" id="gatewayUrl" value="ws://localhost:18080">
+          <input type="text" id="gatewayUrl" value="ws://localhost:27100">
         </div>
         
         <div class="control-group">
@@ -354,33 +354,35 @@
   </div>
 
   <script type="module">
-    // 消息ID定义（与后端一致）
-    const MessageId = {
-      AUTH_REQ: 1001,
-      AUTH_RES: 1002,
-      HEARTBEAT: 1003,
-      HEARTBEAT_ACK: 1004,
-      JOIN_OR_CREATE_REQ: 2009,
-      JOIN_OR_CREATE_RES: 2010,
-      LEAVE_ROOM_REQ: 2005,
-      LEAVE_ROOM_RES: 2006,
-      STATE_FULL: 4001,
-      STATE_DELTA: 4002,
-      PLAYER_JOINED: 4003,
-      PLAYER_LEFT: 4004,
-      ERROR: 5000,
+    // 消息类型定义（与后端一致）
+    const MessageType = {
+      AUTH_REQ: 'gw:auth',
+      AUTH_OK: 'gw:auth:ok',
+      AUTH_FAIL: 'gw:auth:fail',
+      HEARTBEAT: 'gw:heartbeat',
+      HEARTBEAT_ACK: 'gw:heartbeat:ack',
+      JOIN_OR_CREATE_REQ: 'gw:room:join-or-create',
+      JOIN_OK: 'gw:room:join:ok',
+      JOIN_FAIL: 'gw:room:join:fail',
+      LEAVE_ROOM_REQ: 'gw:room:leave',
+      LEAVE_OK: 'gw:room:leave:ok',
+      STATE_FULL: 'gw:state:full',
+      STATE_DELTA: 'gw:state:delta',
+      PLAYER_JOIN: 'gw:player:join',
+      PLAYER_LEAVE: 'gw:player:leave',
+      ERROR: 'gw:error',
     };
     
-    const TestMessageId = {
-      PING: 3001,
-      COUNTER_INC: 3002,
-      COUNTER_DEC: 3003,
-      SET_NAME: 3004,
-      BROADCAST_MSG: 3005,
-      PONG: 3101,
-      COUNTER_CHANGED: 3102,
-      NAME_CHANGED: 3103,
-      USER_MESSAGE: 3104,
+    const TestMessageType = {
+      PING: 'test:ping',
+      COUNTER_INC: 'test:counter:inc',
+      COUNTER_DEC: 'test:counter:dec',
+      SET_NAME: 'test:set-name',
+      BROADCAST_MSG: 'test:broadcast',
+      PONG: 'test:pong',
+      COUNTER_CHANGED: 'test:counter:changed',
+      NAME_CHANGED: 'test:name:changed',
+      USER_MESSAGE: 'test:user:message',
     };
     
     // 客户端管理
@@ -436,6 +438,8 @@
         this.roomState = null;
         this.pendingRequests = new Map();
         this.requestCounter = 0;
+        this.heartbeatTimer = null;
+        this.heartbeatInterval = 25000; // 25秒发送一次心跳
       }
       
       connect() {
@@ -446,12 +450,14 @@
             this.isConnected = true;
             log('system', 'CONNECTED', `Client ${this.id} 已连接`);
             updateClientTab(this.id);
+            this.startHeartbeat();
             resolve();
           };
           
           this.ws.onclose = (event) => {
             this.isConnected = false;
             this.isAuthenticated = false;
+            this.stopHeartbeat();
             log('system', 'DISCONNECTED', `Client ${this.id} 断开连接: ${event.reason || 'Unknown'}`);
             updateClientTab(this.id);
           };
@@ -472,75 +478,133 @@
         });
       }
       
-      send(msgId, payload = {}, roomId = null) {
+      send(msgType, payload = {}, roomId = null) {
         if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
           log('error', 'SEND_ERROR', '未连接');
           return;
         }
         
-        const message = { msgId, payload };
+        const message = { msgType, payload };
         if (roomId) message.roomId = roomId;
         
         this.ws.send(JSON.stringify(message));
-        log('send', `MSG[${msgId}]`, payload);
+        log('send', msgType, { ...payload, roomId: roomId || 'none' });
       }
       
       handleMessage(msg) {
-        const { msgId, payload } = msg;
-        log('receive', `MSG[${msgId}]`, payload);
+        const { msgType, payload } = msg;
+        log('receive', msgType, payload);
         
-        switch (msgId) {
-          case MessageId.AUTH_RES:
-            this.isAuthenticated = payload.success;
-            if (payload.success) {
-              this.userId = payload.userId;
-              log('system', 'AUTH', `认证成功: ${this.userId}`);
-            }
+        switch (msgType) {
+          case MessageType.AUTH_OK:
+            this.isAuthenticated = true;
+            this.userId = payload.userId;
+            log('system', 'AUTH', `✅ 认证成功: ${this.userId}`);
             updateClientTab(this.id);
             break;
             
-          case MessageId.JOIN_OR_CREATE_RES:
-            if (payload.success) {
-              this.roomId = payload.roomId;
-              log('system', 'ROOM', `加入房间: ${this.roomId}`);
-              updateRoomUI();
-            }
+          case MessageType.AUTH_FAIL:
+            this.isAuthenticated = false;
+            log('error', 'AUTH', `❌ 认证失败: ${payload.error || '未知错误'}`);
             updateClientTab(this.id);
             break;
             
-          case MessageId.STATE_FULL:
-            this.roomState = payload.state || payload;
-            log('system', 'STATE', '收到完整状态');
+          case MessageType.HEARTBEAT:
+            // 响应服务器心跳
+            this.send(MessageType.HEARTBEAT_ACK, {});
+            break;
+            
+          case MessageType.HEARTBEAT_ACK:
+            // 服务器响应客户端心跳
+            break;
+            
+          case MessageType.JOIN_OK:
+            this.roomId = payload.roomInfo?.roomId || payload.roomId;
+            log('system', 'ROOM', `✅ 成功加入房间: ${this.roomId}`);
+            updateClientTab(this.id);
             updateRoomUI();
             break;
             
-          case MessageId.STATE_DELTA:
+          case MessageType.JOIN_FAIL:
+            log('error', 'ROOM', `❌ 加入房间失败: ${payload.error || '未知错误'}`);
+            updateClientTab(this.id);
+            break;
+            
+          case MessageType.STATE_FULL:
+            this.roomState = payload.state;
+            // 从 payload 中提取 roomId（如果还没有设置）
+            if (!this.roomId && payload.roomId) {
+              this.roomId = payload.roomId;
+            }
+            log('system', 'STATE', `收到完整状态 [Room: ${this.roomId}] - counter=${this.roomState?.counter}, players=${this.roomState?.players?.length}, roomName=${this.roomState?.roomName}`);
+            updateClientTab(this.id);
+            updateRoomUI();
+            break;
+            
+          case MessageType.STATE_DELTA:
             // 简化处理增量更新
             if (payload.patches) {
               log('system', 'DELTA', `收到 ${payload.patches.length} 个补丁`);
             }
             break;
             
-          case MessageId.PLAYER_JOINED:
-            log('system', 'PLAYER+', `玩家加入: ${payload.userId}`);
-            break;
-            
-          case MessageId.PLAYER_LEFT:
-            log('system', 'PLAYER-', `玩家离开: ${payload.userId}`);
-            break;
-            
-          case TestMessageId.COUNTER_CHANGED:
-            if (this.roomState) {
-              this.roomState.counter = payload.counter;
+          case MessageType.PLAYER_JOIN:
+            log('system', 'PLAYER+', `玩家加入: ${payload.player?.name || payload.userId}`);
+            // 如果当前有roomState，更新玩家列表
+            if (this.roomState && payload.player) {
+              // 检查是否已存在，避免重复添加
+              const exists = this.roomState.players.find(p => p.userId === payload.player.userId);
+              if (!exists) {
+                this.roomState.players.push(payload.player);
+                log('system', 'PLAYER+', `更新后玩家数: ${this.roomState.players.length}`);
+              }
               updateRoomUI();
             }
             break;
             
-          case TestMessageId.USER_MESSAGE:
-            log('receive', 'CHAT', `${payload.from}: ${payload.content}`);
+          case MessageType.PLAYER_LEAVE:
+            log('system', 'PLAYER-', `玩家离开: ${payload.name || payload.userId}`);
+            // 从玩家列表中移除
+            if (this.roomState) {
+              const beforeCount = this.roomState.players.length;
+              this.roomState.players = this.roomState.players.filter(p => p.userId !== payload.userId);
+              const afterCount = this.roomState.players.length;
+              if (beforeCount !== afterCount) {
+                log('system', 'PLAYER-', `更新后玩家数: ${afterCount}`);
+              }
+              updateRoomUI();
+            }
             break;
             
-          case TestMessageId.PONG:
+          case TestMessageType.COUNTER_CHANGED:
+            log('system', 'COUNTER', `计数器更新: ${payload.counter} (改变: ${payload.change}, 操作者: ${payload.changedBy})`);
+            if (this.roomState) {
+              this.roomState.counter = payload.counter;
+              // 更新玩家分数
+              if (payload.changedBy) {
+                const player = this.roomState.players?.find(p => p.userId === payload.changedBy);
+                if (player) {
+                  player.score = (player.score || 0) + Math.abs(payload.change || 0);
+                }
+              }
+              updateRoomUI();
+            }
+            break;
+            
+          case TestMessageType.USER_MESSAGE:
+            // 优先使用 playerName，否则从本地玩家列表查找，最后使用 userId
+            let senderName = payload.playerName;
+            if (!senderName && this.roomState) {
+              const player = this.roomState.players?.find(p => p.userId === payload.userId);
+              senderName = player?.name || payload.userId;
+            }
+            if (!senderName) {
+              senderName = payload.userId || 'Unknown';
+            }
+            log('receive', 'CHAT', `${senderName}: ${payload.content}`);
+            break;
+            
+          case TestMessageType.PONG:
             const rtt = Date.now() - payload.clientTimestamp;
             log('system', 'PONG', `RTT: ${rtt}ms`);
             break;
@@ -548,11 +612,11 @@
       }
       
       async auth() {
-        this.send(MessageId.AUTH_REQ, { userId: this.userId });
+        this.send(MessageType.AUTH_REQ, { token: this.userId });
       }
       
       async joinOrCreate(roomId, options = {}) {
-        this.send(MessageId.JOIN_OR_CREATE_REQ, {
+        this.send(MessageType.JOIN_OR_CREATE_REQ, {
           roomId: roomId || undefined,
           gameType: 'test',
           ...options,
@@ -560,8 +624,25 @@
       }
       
       disconnect() {
+        this.stopHeartbeat();
         if (this.ws) {
           this.ws.close();
+        }
+      }
+      
+      startHeartbeat() {
+        this.stopHeartbeat();
+        this.heartbeatTimer = setInterval(() => {
+          if (this.isConnected) {
+            this.send(MessageType.HEARTBEAT, {});
+          }
+        }, this.heartbeatInterval);
+      }
+      
+      stopHeartbeat() {
+        if (this.heartbeatTimer) {
+          clearInterval(this.heartbeatTimer);
+          this.heartbeatTimer = null;
         }
       }
     }
@@ -699,21 +780,37 @@
       const content = elements.chatInput.value.trim();
       if (!content) return;
       
-      client.send(TestMessageId.BROADCAST_MSG, { content }, client.roomId);
+      client.send(TestMessageType.BROADCAST_MSG, { content }, client.roomId);
       elements.chatInput.value = '';
     }
     
     // 计数器操作
     function incrementCounter() {
       const client = clients.get(activeClientId);
-      if (!client || !client.roomId) return;
-      client.send(TestMessageId.COUNTER_INC, { amount: 1 }, client.roomId);
+      if (!client) {
+        log('error', 'COUNTER', '没有激活的客户端');
+        return;
+      }
+      if (!client.roomId) {
+        log('error', 'COUNTER', '客户端未加入房间');
+        return;
+      }
+      log('system', 'COUNTER', `发送增加请求 (roomId: ${client.roomId})`);
+      client.send(TestMessageType.COUNTER_INC, { amount: 1 }, client.roomId);
     }
     
     function decrementCounter() {
       const client = clients.get(activeClientId);
-      if (!client || !client.roomId) return;
-      client.send(TestMessageId.COUNTER_DEC, { amount: 1 }, client.roomId);
+      if (!client) {
+        log('error', 'COUNTER', '没有激活的客户端');
+        return;
+      }
+      if (!client.roomId) {
+        log('error', 'COUNTER', '客户端未加入房间');
+        return;
+      }
+      log('system', 'COUNTER', `发送减少请求 (roomId: ${client.roomId})`);
+      client.send(TestMessageType.COUNTER_DEC, { amount: 1 }, client.roomId);
     }
     
     // 事件绑定
