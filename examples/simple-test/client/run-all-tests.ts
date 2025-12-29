@@ -69,8 +69,10 @@ ${colors.cyan}╔═════════════════════
   const tests = [
     { name: 'Single Client Test', file: 'test-single.ts' },
     { name: 'Multi-Client Test', file: 'test-multi.ts' },
+    { name: 'Multi-Room Test', file: 'test-multi-room.ts' },
     { name: 'State Sync Test', file: 'test-state-sync.ts' },
     { name: 'Reconnect Test', file: 'test-reconnect.ts' },
+    { name: 'Persistence Test', file: 'test-persistence.ts' },
   ];
 
   const results: TestResult[] = [];
