@@ -7,6 +7,7 @@
 import 'dotenv/config';
 import { createWorker } from '@gw/worker';
 import { TestRoom } from './test-room.js';
+import { EchoRoomWithPersistence } from './echo-room-with-persistence.js';
 
 async function main() {
   console.log('🚀 Starting Simple Test Worker...\n');
@@ -20,11 +21,24 @@ async function main() {
     redis: process.env.REDIS_URL || {
       host: process.env.REDIS_HOST || 'localhost',
       port: parseInt(process.env.REDIS_PORT || '6379'),
+      password: process.env.GW_REDIS_PASSWORD || process.env.REDIS_PASSWORD,
     },
     
     // 注册房间类型
     rooms: {
       'test': TestRoom,
+      'echo-persist': EchoRoomWithPersistence,
+    },
+    
+    // 自定义认证处理器
+    // 简单示例：直接使用 token 作为 userId
+    auth: async (token: string) => {
+      if (!token) {
+        return { valid: false, error: 'TOKEN_REQUIRED' };
+      }
+      // 实际项目中这里应该验证 JWT / 查询数据库等
+      // 这里简化处理：token 就是 userId
+      return { valid: true, userId: token };
     },
     
     // Admin API

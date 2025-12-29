@@ -9,11 +9,13 @@
     "test:multi": "tsx test-multi.ts",
     "test:state": "tsx test-state-sync.ts",
     "test:reconnect": "tsx test-reconnect.ts",
+    "test:persistence": "tsx test-persistence.ts",
     "test:all": "tsx run-all-tests.ts"
   },
   "dependencies": {
     "@gw/client": "workspace:*",
     "@gw/core": "workspace:*",
+    "ioredis": "^5.3.2",
     "ws": "^8.18.3"
   },
   "devDependencies": {

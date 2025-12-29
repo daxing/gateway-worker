@@ -1,26 +1,29 @@
 /**
  * 消息类型定义 - Simple Test
  * 
- * 用户自定义消息范围：3000-3999
+ * 使用字符串格式的消息类型（推荐）
  */
 
 /**
- * 测试消息ID
+ * 测试消息类型
  */
-export const TestMessageId = {
+export const TestMessageType = {
   // 请求类
-  PING: 3001,           // 简单的ping消息
-  COUNTER_INC: 3002,    // 计数器增加
-  COUNTER_DEC: 3003,    // 计数器减少
-  SET_NAME: 3004,       // 设置名称
-  BROADCAST_MSG: 3005,  // 广播消息
+  PING: 'test:ping',              // 简单的ping消息
+  COUNTER_INC: 'test:counter:inc', // 计数器增加
+  COUNTER_DEC: 'test:counter:dec', // 计数器减少
+  SET_NAME: 'test:name:set',       // 设置名称
+  BROADCAST_MSG: 'test:broadcast', // 广播消息
   
   // 响应/通知类
-  PONG: 3101,           // ping响应
-  COUNTER_CHANGED: 3102, // 计数器变化通知
-  NAME_CHANGED: 3103,   // 名称变化通知
-  USER_MESSAGE: 3104,   // 用户广播消息
+  PONG: 'test:pong',               // ping响应
+  COUNTER_CHANGED: 'test:counter:changed', // 计数器变化通知
+  NAME_CHANGED: 'test:name:changed',       // 名称变化通知
+  USER_MESSAGE: 'test:user:message',       // 用户广播消息
 } as const;
+
+// 兼容旧代码的别名
+export const TestMessageId = TestMessageType;
 
 /**
  * 房间状态类型

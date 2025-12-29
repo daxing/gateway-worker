@@ -10,12 +10,12 @@
  * 6. 离开房间
  */
 
-import { Client, Room, MessageId } from '@gw/client';
+import { Client, Room, MessageType } from '@gw/client';
 import { 
   log, 
   sleep, 
   TestResult, 
-  TestMessageId, 
+  TestMessageType, 
   GATEWAY_URL,
   waitForMessage,
 } from './test-utils.js';
@@ -36,10 +36,11 @@ async function runSingleClientTest() {
 
   try {
     // Step 1: 连接和认证
-    log.step(1, 6, 'Connecting and authenticating...');
+    log.step(1, 6, `Connecting and authenticating...${GATEWAY_URL}` );
     client = new Client(GATEWAY_URL, { requestTimeout: 5000 });
-    
+    log.step(1, 6, 'Authenticating...');
     await client.auth('player_test001');
+    log.step(1, 6, 'Authenticating2...');
     result.assert('Client connected', client.isConnected);
     result.assert('Client authenticated', client.isAuthenticated);
     result.assert('User ID exists', !!client.userId);
@@ -84,10 +85,10 @@ async function runSingleClientTest() {
     // Step 4: 发送Ping消息
     log.step(4, 6, 'Testing Ping/Pong...');
     const pongPromise = waitForMessage<{ clientTimestamp: number; serverTimestamp: number }>(
-      room, TestMessageId.PONG, 3000
+      room, TestMessageType.PONG, 3000
     );
     const pingTime = Date.now();
-    room.send(TestMessageId.PING, { timestamp: pingTime });
+    room.send(TestMessageType.PING, { timestamp: pingTime });
     
     const pong = await pongPromise;
     result.assertEq('Pong client timestamp', pong.clientTimestamp, pingTime);
@@ -98,9 +99,9 @@ async function runSingleClientTest() {
     // Step 5: 测试计数器
     log.step(5, 6, 'Testing counter...');
     const counterPromise = waitForMessage<{ counter: number; change: number }>(
-      room, TestMessageId.COUNTER_CHANGED, 3000
+      room, TestMessageType.COUNTER_CHANGED, 3000
     );
-    room.send(TestMessageId.COUNTER_INC, { amount: 5 });
+    room.send(TestMessageType.COUNTER_INC, { amount: 5 });
     
     const counterResult = await counterPromise;
     result.assertEq('Counter incremented', counterResult.counter, 5);

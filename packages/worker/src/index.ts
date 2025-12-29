@@ -60,14 +60,15 @@ export async function createWorker(config: WorkerConfig): Promise<WorkerInstance
   const adminConfig = { ...DEFAULT_ADMIN_CONFIG, ...config.admin };
 
   // Set environment variables for the module
-  process.env.WORKER_ID = workerId;
-  process.env.REDIS_HOST = redisConfig.host || 'localhost';
-  process.env.REDIS_PORT = String(redisConfig.port || 6379);
-  if (redisConfig.password) process.env.REDIS_PASSWORD = redisConfig.password;
-  process.env.WORKER_ADMIN_PORT = String(adminConfig.port);
-  process.env.CIRCUIT_BREAKER_FAILURE_THRESHOLD = String(circuitBreakerConfig.failureThreshold);
-  process.env.CIRCUIT_BREAKER_SUCCESS_THRESHOLD = String(circuitBreakerConfig.successThreshold);
-  process.env.CIRCUIT_BREAKER_OPEN_TIMEOUT = String(circuitBreakerConfig.openTimeout);
+  // 使用 GW_ 前缀，与 ConfigService 保持一致
+  process.env.GW_WORKER_ID = workerId;
+  process.env.GW_REDIS_HOST = redisConfig.host || 'localhost';
+  process.env.GW_REDIS_PORT = String(redisConfig.port || 6379);
+  if (redisConfig.password) process.env.GW_REDIS_PASSWORD = redisConfig.password;
+  process.env.GW_WORKER_ADMIN_PORT = String(adminConfig.port);
+  process.env.GW_CIRCUIT_FAILURE_THRESHOLD = String(circuitBreakerConfig.failureThreshold);
+  process.env.GW_CIRCUIT_SUCCESS_THRESHOLD = String(circuitBreakerConfig.successThreshold);
+  process.env.GW_CIRCUIT_OPEN_TIMEOUT = String(circuitBreakerConfig.openTimeout);
 
   // Create NestJS application with custom auth handler
   const app = await NestFactory.create(WorkerModule.forRoot(config.auth), {

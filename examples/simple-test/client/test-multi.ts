@@ -9,12 +9,12 @@
  * 5. 状态同步一致性
  */
 
-import { Client, Room, MessageId } from '@gw/client';
-import { 
-  log, 
-  sleep, 
-  TestResult, 
-  TestMessageId, 
+import { Client, Room, MessageType } from '@gw/client';
+import {
+  log,
+  sleep,
+  TestResult,
+  TestMessageType,
   GATEWAY_URL,
   waitForMessage,
 } from './test-utils.js';
@@ -72,17 +72,17 @@ async function runMultiClientTest() {
     log.data('roomId', clients[0].room!.id);
     
     // 设置消息监听（Alice）
-    clients[0].room!.onMessage(MessageId.PLAYER_JOINED, (msg) => {
+    clients[0].room!.onMessage(MessageType.PLAYER_JOINED, (msg) => {
       clients[0].receivedMessages.push({ type: 'PLAYER_JOINED', ...msg });
       log.info(`${clients[0].name} received: PLAYER_JOINED - ${msg.player?.name || msg.userId}`);
     });
-    clients[0].room!.onMessage(MessageId.PLAYER_LEFT, (msg) => {
+    clients[0].room!.onMessage(MessageType.PLAYER_LEFT, (msg) => {
       clients[0].receivedMessages.push({ type: 'PLAYER_LEFT', ...msg });
     });
-    clients[0].room!.onMessage(TestMessageId.COUNTER_CHANGED, (msg) => {
+    clients[0].room!.onMessage(TestMessageType.COUNTER_CHANGED, (msg) => {
       clients[0].receivedMessages.push({ type: 'COUNTER_CHANGED', ...msg });
     });
-    clients[0].room!.onMessage(TestMessageId.USER_MESSAGE, (msg) => {
+    clients[0].room!.onMessage(TestMessageType.USER_MESSAGE, (msg) => {
       clients[0].receivedMessages.push({ type: 'USER_MESSAGE', ...msg });
     });
 
@@ -101,16 +101,16 @@ async function runMultiClientTest() {
         });
         
         // 设置消息监听
-        tc.room!.onMessage(MessageId.PLAYER_JOINED, (msg) => {
+        tc.room!.onMessage(MessageType.PLAYER_JOINED, (msg) => {
           tc.receivedMessages.push({ type: 'PLAYER_JOINED', ...msg });
         });
-        tc.room!.onMessage(MessageId.PLAYER_LEFT, (msg) => {
+        tc.room!.onMessage(MessageType.PLAYER_LEFT, (msg) => {
           tc.receivedMessages.push({ type: 'PLAYER_LEFT', ...msg });
         });
-        tc.room!.onMessage(TestMessageId.COUNTER_CHANGED, (msg) => {
+        tc.room!.onMessage(TestMessageType.COUNTER_CHANGED, (msg) => {
           tc.receivedMessages.push({ type: 'COUNTER_CHANGED', ...msg });
         });
-        tc.room!.onMessage(TestMessageId.USER_MESSAGE, (msg) => {
+        tc.room!.onMessage(TestMessageType.USER_MESSAGE, (msg) => {
           tc.receivedMessages.push({ type: 'USER_MESSAGE', ...msg });
         });
         
@@ -140,7 +140,7 @@ async function runMultiClientTest() {
     log.step(5, 6, 'Testing message broadcast...');
     
     // Alice 发送计数器增加
-    clients[0].room!.send(TestMessageId.COUNTER_INC, { amount: 10 });
+    clients[0].room!.send(TestMessageType.COUNTER_INC, { amount: 10 });
     await sleep(200);
     
     // Bob 和 Charlie 应该收到
@@ -155,7 +155,7 @@ async function runMultiClientTest() {
     }
 
     // Bob 发送广播消息
-    clients[1].room!.send(TestMessageId.BROADCAST_MSG, { content: 'Hello from Bob!' });
+    clients[1].room!.send(TestMessageType.BROADCAST_MSG, { content: 'Hello from Bob!' });
     await sleep(200);
     
     // Alice 和 Charlie 应该收到

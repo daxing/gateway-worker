@@ -50,11 +50,31 @@ export interface AuthResult {
  * 房间鉴权结果
  * 
  * Room.onAuth 可以返回的类型：
- * - true/truthy: 允许加入，值会附加到 client.auth
+ * - true: 允许加入
+ * - RoomAuthData (object): 允许加入，数据附加到 client.auth
  * - false/falsy: 拒绝加入
- * - throw Error: 拒绝加入，错误信息会发送给客户端
+ * - throw ServerError: 拒绝加入，错误信息会发送给客户端
+ * 
+ * ⚠️ 重要：Room.onAuth 不能设置或修改 userId！
+ * userId 必须在连接层（gw:auth）确定，这确保了：
+ * 1. 单连接单用户身份
+ * 2. Session 正确性
+ * 3. 多房间场景下的一致性
+ * 
+ * 返回对象时，会附加到 client.auth（排除 userId 字段）
  */
-export type RoomAuthResult = boolean | object | Promise<boolean | object>;
+export type RoomAuthResult = boolean | RoomAuthData | Promise<boolean | RoomAuthData>;
+
+/**
+ * 房间认证数据
+ * 
+ * 当 Room.onAuth 返回对象时的结构
+ * 这些数据会附加到 client.auth，供后续使用
+ */
+export interface RoomAuthData {
+  /** 其他认证数据（会附加到 client.auth） */
+  [key: string]: unknown;
+}
 
 /**
  * 服务端错误

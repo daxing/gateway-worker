@@ -1,8 +1,7 @@
-import { Injectable, Logger, Type, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, Type, OnModuleInit, Inject, forwardRef } from '@nestjs/common';
 import {
   RedisKeys,
   RedisChannels,
-  MessageId,
   MessageType,
   WorkerToGatewayMessage,
   PlayerInfo,
@@ -14,6 +13,10 @@ import { ConfigService } from '../config/config.service';
 import { RedisService } from '../redis/redis.service';
 import { GameRoom } from './game-room';
 import { ClientProxy } from './client-proxy';
+import { RoomPersistenceService } from './room-persistence.service';
+
+// 使用 TYPE import 避免循环依赖
+import type { RoomMigrationService } from '../migration/room-migration.service.js';
 
 /**
  * 房间管理器
@@ -28,7 +31,17 @@ export class RoomManagerService implements OnModuleInit {
   constructor(
     private readonly configService: ConfigService,
     private readonly redisService: RedisService,
+    private readonly persistenceService: RoomPersistenceService,
   ) {}
+
+  private migrationService?: RoomMigrationService;
+
+  /**
+   * 设置 MigrationService（从 MigrationModule 调用）
+   */
+  setMigrationService(migrationService: RoomMigrationService): void {
+    this.migrationService = migrationService;
+  }
 
   /**
    * 模块初始化，清理孤儿房间数据
@@ -96,6 +109,14 @@ export class RoomManagerService implements OnModuleInit {
       // 存储房间
       this.rooms.set(roomId, room);
 
+      // 设置持久化回调
+      room.persistenceCallback = (event) => {
+        this.persistenceService.recordEvent(roomId, event);
+      };
+
+      // 启动持久化
+      await this.persistenceService.startPersistence(roomId, () => room.getState());
+
       // 更新Redis
       await this.updateRoomInRedis(room);
 
@@ -136,6 +157,12 @@ export class RoomManagerService implements OnModuleInit {
     options: Record<string, unknown> = {},
     context?: AuthContext,
   ): Promise<boolean> {
+    // 确保有 userId（必须在 Gateway 层 gw:auth 中设置）
+    if (!client.userId) {
+      this.logger.warn(`Cannot join room: userId not set. User must authenticate via gw:auth first.`);
+      return false;
+    }
+
     // 检查房间状态
     if (room.status === 'disposed') {
       return false;
@@ -153,7 +180,7 @@ export class RoomManagerService implements OnModuleInit {
       timestamp: Date.now(),
     };
 
-    // 1. 静态认证（如果定义了）
+    // 1. 静态认证（如果定义了）- 只验证权限，不设置 userId
     const RoomClass = room.constructor as typeof GameRoom;
     let staticAuthData: unknown = undefined;
     
@@ -165,8 +192,14 @@ export class RoomManagerService implements OnModuleInit {
           this.logger.debug(`Static onAuth rejected: ${client.userId}`);
           return false;
         }
-        // 将认证数据附加到 client.auth
-        client.auth = staticAuthData;
+        // 将认证数据附加到 client.auth（排除 userId）
+        if (typeof staticAuthData === 'object' && staticAuthData !== null) {
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars
+          const { userId: _, ...authData } = staticAuthData as Record<string, unknown>;
+          client.auth = authData;
+        } else {
+          client.auth = staticAuthData;
+        }
       } catch (error) {
         if (error instanceof ServerError) {
           await client.send(MessageType.ERROR, {
@@ -179,12 +212,22 @@ export class RoomManagerService implements OnModuleInit {
       }
     }
 
-    // 2. 实例认证
+    // 2. 实例认证 - 只验证权限，不设置 userId
     try {
-      const canJoin = await room.onAuth(client, options, authContext);
-      if (!canJoin) {
+      const instanceAuthResult = await room.onAuth(client, options, authContext);
+      if (!instanceAuthResult) {
         this.logger.debug(`Instance onAuth rejected: ${client.userId}`);
         return false;
+      }
+      
+      // 合并认证数据到 client.auth（排除 userId）
+      if (typeof instanceAuthResult === 'object' && instanceAuthResult !== null) {
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        const { userId: _, ...authData } = instanceAuthResult as Record<string, unknown>;
+        const existingAuth = (typeof client.auth === 'object' && client.auth !== null) 
+          ? client.auth as Record<string, unknown>
+          : {};
+        client.auth = { ...existingAuth, ...authData };
       }
     } catch (error) {
       if (error instanceof ServerError) {
@@ -283,18 +326,22 @@ export class RoomManagerService implements OnModuleInit {
 
     // 通知所有玩家房间关闭
     for (const [userId, client] of room.players) {
-      await client.send(MessageId.ROOM_CLOSING, { reason: 'disposed' });
+      await client.send(MessageType.ROOM_CLOSING, { reason: 'disposed' });
       await this.notifyUserLeftRoom(client, roomId, 'room-disposed');
     }
 
     // 调用onDispose
     await room.dispose();
 
+    // 停止持久化
+    await this.persistenceService.stopPersistence(roomId);
+
     // 从内存移除
     this.rooms.delete(roomId);
 
-    // 清理Redis
+    // 清理Redis（包括持久化数据）
     await this.cleanupRoomInRedis(roomId, room.gameType);
+    await this.persistenceService.cleanupRoomData(roomId);
 
     // 更新统计
     await this.updateStats();
@@ -576,5 +623,77 @@ export class RoomManagerService implements OnModuleInit {
       total += room.playerCount;
     }
     return total;
+  }
+
+  /**
+   * 从快照恢复房间（用于迁移）
+   */
+  async restoreRoom(snapshot: any): Promise<GameRoom | null> {
+    const { roomId, state } = snapshot;
+
+    // 检查房间是否已存在
+    if (this.rooms.has(roomId)) {
+      this.logger.warn(`Room ${roomId} already exists, cannot restore`);
+      return null;
+    }
+
+    // 检查房间数量限制
+    if (this.rooms.size >= this.configService.maxRooms) {
+      this.logger.warn('Max rooms reached, cannot restore');
+      return null;
+    }
+
+    // 获取房间类型
+    const gameType = state.gameType || snapshot.gameType;
+    const RoomClass = this.roomTypes.get(gameType);
+    if (!RoomClass) {
+      this.logger.warn(`Unknown game type: ${gameType}, cannot restore`);
+      return null;
+    }
+
+    try {
+      // 创建房间实例
+      const room = new RoomClass(
+        roomId,
+        gameType,
+        state.maxPlayers || 4,
+        snapshot.config || {},
+      );
+
+      // 标记为迁移恢复
+      room.sourceWorkerId = snapshot.workerId;
+
+      // 恢复房间状态
+      room.restoreFromSnapshot(snapshot);
+
+      // 调用迁移完成钩子
+      await room.onMigrationComplete();
+
+      // 存储房间
+      this.rooms.set(roomId, room);
+
+      // 设置持久化回调
+      room.persistenceCallback = (event) => {
+        this.persistenceService.recordEvent(roomId, event);
+      };
+
+      // 启动持久化
+      await this.persistenceService.startPersistence(roomId, () => room.getState());
+
+      // 更新Redis
+      await this.updateRoomInRedis(room);
+
+      // 更新统计
+      await this.updateStats();
+
+      this.logger.log(
+        `Room restored: ${roomId}, type: ${gameType}, from worker: ${snapshot.workerId}`,
+      );
+      
+      return room;
+    } catch (error) {
+      this.logger.error(`Failed to restore room ${roomId}:`, error);
+      return null;
+    }
   }
 }

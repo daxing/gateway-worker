@@ -3,6 +3,7 @@ import { ConfigService } from '../config/config.service';
 import { RedisService } from '../redis/redis.service';
 import { RoomManagerService } from '../room/room-manager.service';
 import { CircuitBreakerService } from '../circuit-breaker/circuit-breaker.service';
+import { RoomMigrationService } from '../migration/room-migration.service';
 import { RoomSnapshot, RoomMigrationRequest } from '@gw/core';
 
 /**
@@ -20,6 +21,7 @@ export class AdminService {
     private readonly redisService: RedisService,
     private readonly roomManagerService: RoomManagerService,
     private readonly circuitBreakerService: CircuitBreakerService,
+    private readonly migrationService: RoomMigrationService,
   ) {}
 
   /**
@@ -480,47 +482,38 @@ export class AdminService {
    */
   async migrateRoom(request: RoomMigrationRequest) {
     const { roomId, sourceWorkerId, targetWorkerId, reason } = request;
-    const startTime = Date.now();
 
-    this.logger.log(`Starting migration for room ${roomId}: ${sourceWorkerId} -> ${targetWorkerId}`);
+    this.logger.log(
+      `Starting migration for room ${roomId}: ${sourceWorkerId} -> ${targetWorkerId}`,
+    );
 
     try {
-      // 1. 如果是源 Worker，创建快照
-      if (sourceWorkerId === this.configService.workerId) {
-        const snapshotResult = this.createRoomSnapshot(roomId);
-        if (!snapshotResult.success) {
-          throw new Error('Failed to create snapshot');
-        }
-
-        // 通过 Redis 发送快照到目标 Worker
-        const channel = `gf:migration:${targetWorkerId}`;
-        await this.redisService.client.publish(channel, JSON.stringify({
-          type: 'restore',
-          snapshot: snapshotResult.snapshot,
-          sourceWorkerId,
-        }));
-
+      // 只有源 Worker 可以发起迁移
+      if (sourceWorkerId !== this.configService.workerId) {
         return {
-          success: true,
-          status: 'snapshot_sent',
+          success: false,
+          error: 'This worker is not the source worker',
           roomId,
-          targetWorkerId,
         };
       }
 
-      // 2. 如果是目标 Worker，等待快照（由消息处理器处理）
-      return {
-        success: true,
-        status: 'waiting_for_snapshot',
+      // 使用 MigrationService 执行迁移
+      const result = await this.migrationService.migrateRoom(
         roomId,
-      };
+        targetWorkerId,
+        reason as 'manual' | 'load-balance' | 'shutdown',
+      );
+
+      return result;
     } catch (error) {
       this.logger.error(`Migration failed for room ${roomId}`, error);
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Unknown error',
         roomId,
-        migrationTime: Date.now() - startTime,
+        sourceWorkerId,
+        targetWorkerId,
+        duration: 0,
       };
     }
   }
@@ -543,6 +536,7 @@ export class AdminService {
    * 获取所有活跃迁移
    */
   getActiveMigrations() {
+    const stats = this.migrationService.getStats();
     const rooms = this.roomManagerService.getAllRooms();
     const migrating: Array<{
       roomId: string;
@@ -561,6 +555,8 @@ export class AdminService {
     return {
       count: migrating.length,
       migrations: migrating,
+      migratingRooms: stats.migratingRooms,
+      activeRooms: stats.activeRooms,
     };
   }
 }

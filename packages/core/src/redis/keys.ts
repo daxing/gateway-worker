@@ -61,4 +61,16 @@ export const RedisChannels = {
 
   // 房间创建完成通知通道（用于 joinOrCreate 等待机制）
   roomCreated: (roomId: string) => `gw:room:${roomId}:created`,
+
+  // 房间迁移请求通道
+  migrationRequest: (targetWorkerId: string) => `gw:migration:request:${targetWorkerId}`,
+
+  // 房间迁移确认通道
+  migrationConfirm: (roomId: string) => `gw:migration:confirm:${roomId}`,
+
+  // 房间接管请求通道（广播）
+  takeoverRequest: () => `gw:takeover:request`,
+
+  // 路由更新通道（广播到所有 Gateway）
+  routeUpdate: () => `gw:route:update`,
 } as const;

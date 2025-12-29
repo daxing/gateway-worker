@@ -8,12 +8,12 @@
  * 4. 状态恢复
  */
 
-import { Client, Room, MessageId } from '@gw/client';
-import { 
-  log, 
-  sleep, 
-  TestResult, 
-  TestMessageId, 
+import { Client, Room, MessageType } from '@gw/client';
+import {
+  log,
+  sleep,
+  TestResult,
+  TestMessageType,
   GATEWAY_URL,
   waitForMessage,
 } from './test-utils.js';
@@ -58,7 +58,7 @@ async function runReconnectTest() {
     log.data('roomId', roomId);
     
     // 发送一些消息增加计数器
-    room.send(TestMessageId.COUNTER_INC, { amount: 50 });
+    room.send(TestMessageType.COUNTER_INC, { amount: 50 });
     await sleep(200);
 
     // Step 3: 模拟断线

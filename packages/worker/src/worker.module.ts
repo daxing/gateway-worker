@@ -6,6 +6,7 @@ import { AdminModule } from './admin/admin.module';
 import { CircuitBreakerModule } from './circuit-breaker/circuit-breaker.module';
 import { MigrationModule } from './migration/migration.module';
 import { MetricsModule } from './metrics/metrics.module';
+import { GracefulShutdownService } from './lifecycle/graceful-shutdown.service';
 import { AuthHandler } from './config/worker.config';
 
 @Module({})
@@ -26,6 +27,8 @@ export class WorkerModule {
         CircuitBreakerModule,
         MigrationModule,
       ],
+      providers: [GracefulShutdownService],
+      exports: [GracefulShutdownService],
     };
   }
 }

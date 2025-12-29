@@ -56,6 +56,10 @@ export abstract class GameRoom<T = any> {
   
   // 状态编码配置（参考 Colyseus 设计）
   protected stateEncodingOptions: StateEncodingOptions = { ...DEFAULT_ENCODING_OPTIONS };
+  
+  // 持久化相关
+  private stateVersion = 0; // 状态版本号
+  public persistenceCallback?: (event: any) => void; // 持久化事件回调
 
   constructor(
     roomId: string,
@@ -511,5 +515,36 @@ export abstract class GameRoom<T = any> {
    */
   async onMigrationFailed(error: string): Promise<void> {
     this.isMigrating = false;
+  }
+
+  // ============ 持久化辅助方法 ============
+
+  /**
+   * 获取当前状态（供持久化使用）
+   */
+  getState(): any {
+    return {
+      version: this.stateVersion,
+      status: this.status,
+      playerCount: this.playerCount,
+      state: this.state,
+      createdAt: this.createdAt,
+    };
+  }
+
+  /**
+   * 记录状态变更事件（供子类使用）
+   */
+  protected recordStateChange(type: string, data: any): void {
+    this.stateVersion++;
+    
+    if (this.persistenceCallback) {
+      this.persistenceCallback({
+        type,
+        version: this.stateVersion,
+        data,
+        timestamp: Date.now(),
+      });
+    }
   }
 }

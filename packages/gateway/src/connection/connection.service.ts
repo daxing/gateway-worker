@@ -160,12 +160,12 @@ export class ConnectionService {
   }
 
   /**
-   * 发送消息给连接（新格式，使用 type 字符串）
+   * 发送消息给连接（使用 msgType 字符串格式）
    */
-  sendByType(connectionId: string, type: string, payload: unknown): boolean {
+  sendByType(connectionId: string, msgType: string, payload: unknown): boolean {
     const socket = this.sockets.get(connectionId);
     if (socket && socket.readyState === WebSocket.OPEN) {
-      const message = JSON.stringify({ type, payload });
+      const message = JSON.stringify({ msgType, payload });
       socket.send(message);
       return true;
     }

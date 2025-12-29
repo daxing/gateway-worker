@@ -6,8 +6,14 @@
  */
 
 import { Client } from '@gw/client';
-import { TestMessageId, TestRoomState } from '../backend/src/types.js';
-import { GATEWAY_URL, log, sleep, TestResult } from './test-utils.js';
+import { 
+  GATEWAY_URL, 
+  log, 
+  sleep, 
+  TestResult, 
+  TestMessageType, 
+  TestRoomState 
+} from './test-utils.js';
 
 async function main(): Promise<void> {
   log.section('Multi-Room Test');
@@ -40,12 +46,12 @@ async function main(): Promise<void> {
     
     // 监听 Lobby 消息
     const lobbyMessages: any[] = [];
-    lobbyRoom.onMessage(TestMessageId.COUNTER_CHANGED, (msg) => {
+    lobbyRoom.onMessage(TestMessageType.COUNTER_CHANGED, (msg) => {
       lobbyMessages.push({ room: 'lobby', ...msg });
       log.info(`[Lobby] Counter changed: ${msg.counter}`);
     });
     
-    lobbyRoom.onMessage(TestMessageId.USER_MESSAGE, (msg) => {
+    lobbyRoom.onMessage(TestMessageType.USER_MESSAGE, (msg) => {
       lobbyMessages.push({ room: 'lobby', type: 'broadcast', ...msg });
       log.info(`[Lobby] Broadcast: ${msg.message}`);
     });
@@ -66,12 +72,12 @@ async function main(): Promise<void> {
     
     // 监听 Game 消息
     const gameMessages: any[] = [];
-    gameRoom.onMessage(TestMessageId.COUNTER_CHANGED, (msg) => {
+    gameRoom.onMessage(TestMessageType.COUNTER_CHANGED, (msg) => {
       gameMessages.push({ room: 'game', ...msg });
       log.info(`[Game] Counter changed: ${msg.counter}`);
     });
     
-    gameRoom.onMessage(TestMessageId.USER_MESSAGE, (msg) => {
+    gameRoom.onMessage(TestMessageType.USER_MESSAGE, (msg) => {
       gameMessages.push({ room: 'game', type: 'broadcast', ...msg });
       log.info(`[Game] Broadcast: ${msg.message}`);
     });
@@ -83,15 +89,15 @@ async function main(): Promise<void> {
     log.step(4, 5, 'Testing messages to different rooms...');
     
     // 向 Lobby 发送计数器增加
-    lobbyRoom.send(TestMessageId.COUNTER_INC, { amount: 10 });
+    lobbyRoom.send(TestMessageType.COUNTER_INC, { amount: 10 });
     await sleep(200);
     
     // 向 Game 发送计数器增加
-    gameRoom.send(TestMessageId.COUNTER_INC, { amount: 20 });
+    gameRoom.send(TestMessageType.COUNTER_INC, { amount: 20 });
     await sleep(200);
     
     // 再向 Lobby 发送
-    lobbyRoom.send(TestMessageId.COUNTER_INC, { amount: 5 });
+    lobbyRoom.send(TestMessageType.COUNTER_INC, { amount: 5 });
     await sleep(200);
     
     // 验证消息隔离 - 每个房间只收到自己的消息
@@ -121,7 +127,7 @@ async function main(): Promise<void> {
     
     // 仍然可以向 Lobby 发送消息
     const beforeCount = lobbyMessages.length;
-    lobbyRoom.send(TestMessageId.COUNTER_INC, { amount: 1 });
+    lobbyRoom.send(TestMessageType.COUNTER_INC, { amount: 1 });
     await sleep(200);
     
     result.assert('Still receiving Lobby messages', lobbyMessages.length > beforeCount);

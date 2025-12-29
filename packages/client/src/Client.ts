@@ -500,42 +500,30 @@ export class Client {
         ? { msgType: msgIdOrType, payload, reqId, roomId }
         : { msgId: msgIdOrType, payload, reqId, roomId };
       
-      // 计算响应类型/ID
-      const responseKey = typeof msgIdOrType === 'string'
-        ? `msg_${this.getResponseType(msgIdOrType)}`
-        : `msg_${msgIdOrType + 1}`;
-      
       const timer = setTimeout(() => {
         this.pendingRequests.delete(reqId);
-        this.pendingRequests.delete(responseKey);
         reject(new Error('Request timeout'));
       }, this.options.requestTimeout);
       
-      // 同时注册两种匹配方式
       const resolver = {
         resolve: (value: any) => resolve(value as T),
         reject,
         timer,
       };
       
+      // 通过 reqId 匹配响应
       this.pendingRequests.set(reqId, resolver);
-      // 注册msgId匹配，用于不返回reqId的服务器
-      this.pendingRequests.set(responseKey, resolver);
+      
+      // 同时注册 :ok/:fail 响应类型匹配（用于不返回 reqId 的服务器）
+      if (typeof msgIdOrType === 'string') {
+        const okKey = `msg_${msgIdOrType}:ok`;
+        const failKey = `msg_${msgIdOrType}:fail`;
+        this.pendingRequests.set(okKey, resolver);
+        this.pendingRequests.set(failKey, resolver);
+      }
       
       this.ws.send(JSON.stringify(message));
     });
-  }
-  
-  /**
-   * 获取请求对应的响应消息类型
-   */
-  private getResponseType(requestType: string): string {
-    // 请求类型通常是 gw:xxx 或 gw:room:xxx
-    // 响应类型是请求类型 + ':res'
-    if (requestType.endsWith(':res')) {
-      return requestType; // 已经是响应类型
-    }
-    return requestType + ':res';
   }
 
   // ============ Event Handling ============

@@ -216,11 +216,24 @@ export class ResponseHandlerService implements OnModuleInit {
    * 处理用户加入房间通知
    * 
    * 多房间模式：将房间添加到连接的房间集合
+   * 
+   * 注意：userId 必须已经在 gw:auth 中设置，Room.onAuth 不能修改 userId
    */
   private handleUserJoinedRoom(message: WorkerToGatewayMessage): void {
     const { connectionId, roomId } = message;
 
     if (connectionId && roomId) {
+      const connection = this.connectionService.getConnection(connectionId);
+      if (!connection) {
+        this.logger.warn(`Connection not found: ${connectionId}`);
+        return;
+      }
+
+      if (!connection.userId) {
+        this.logger.warn(`Connection ${connectionId} has no userId, cannot join room ${roomId}`);
+        return;
+      }
+
       this.connectionService.addRoom(connectionId, roomId);
       this.logger.log(`User joined room: ${roomId}, connection: ${connectionId}`);
     }

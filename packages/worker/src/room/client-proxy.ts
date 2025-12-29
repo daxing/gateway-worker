@@ -6,10 +6,11 @@ import { RedisService } from '../redis/redis.service';
  * Worker通过此类与客户端通信
  */
 export class ClientProxy {
-  /** 认证数据，来自 static onAuth 的返回值 */
+  /** 认证数据，来自 Room.onAuth 的返回值 */
   auth?: unknown;
   
   constructor(
+    /** 用户 ID（在 Gateway 层 gw:auth 确定，不可更改） */
     public readonly userId: string,
     public readonly connectionId: string,
     public readonly gatewayId: string,

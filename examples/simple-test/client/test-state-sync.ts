@@ -8,12 +8,12 @@
  * 4. 频繁状态更新
  */
 
-import { Client, Room, MessageId } from '@gw/client';
-import { 
-  log, 
-  sleep, 
-  TestResult, 
-  TestMessageId, 
+import { Client, Room, MessageType } from '@gw/client';
+import {
+  log,
+  sleep,
+  TestResult,
+  TestMessageType,
   GATEWAY_URL,
   waitForMessage,
 } from './test-utils.js';
@@ -87,7 +87,7 @@ async function runStateSyncTest() {
     });
     
     // 监听计数器变化
-    room2.onMessage(TestMessageId.COUNTER_CHANGED, (msg) => {
+    room2.onMessage(TestMessageType.COUNTER_CHANGED, (msg) => {
       log.info('Client 2 received counter change:', msg);
     });
     
@@ -112,14 +112,14 @@ async function runStateSyncTest() {
     const counterChanges: number[] = [];
     
     // 使用持续的监听器收集所有计数器变化
-    const cleanupCounter = room2.onMessage(TestMessageId.COUNTER_CHANGED, (msg: any) => {
+    const cleanupCounter = room2.onMessage(TestMessageType.COUNTER_CHANGED, (msg: any) => {
       counterChanges.push(msg.counter);
       log.info(`Counter changed: ${msg.counter}`);
     });
     
     // 客户端1快速发送多个更新
     for (let i = 0; i < updateCount; i++) {
-      room1.send(TestMessageId.COUNTER_INC, { amount: 1 });
+      room1.send(TestMessageType.COUNTER_INC, { amount: 1 });
       await sleep(100); // 给消息处理留时间
     }
     

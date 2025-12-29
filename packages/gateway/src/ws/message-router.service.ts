@@ -21,11 +21,53 @@ import { ConnectionService } from '../connection/connection.service';
 export class MessageRouterService {
   private readonly logger = new Logger(MessageRouterService.name);
 
+  // 房间路由缓存 (roomId -> workerId)
+  private roomRoutes = new Map<string, string>();
+
   constructor(
     private readonly configService: ConfigService,
     private readonly redisService: RedisService,
     private readonly connectionService: ConnectionService,
-  ) {}
+  ) {
+    // 监听路由更新
+    this.initializeRouteUpdateListener();
+  }
+
+  /**
+   * 初始化路由更新监听
+   */
+  private initializeRouteUpdateListener(): void {
+    this.redisService.onMessage(
+      RedisChannels.routeUpdate(),
+      (message: string) => {
+        try {
+          const update = JSON.parse(message);
+          this.handleRouteUpdate(update);
+        } catch (error) {
+          this.logger.error('Failed to parse route update:', error);
+        }
+      },
+    );
+  }
+
+  /**
+   * 处理路由更新
+   */
+  private handleRouteUpdate(update: any): void {
+    if (update.type === 'room-migrated') {
+      const { roomId, oldWorkerId, newWorkerId } = update;
+      
+      this.logger.log(
+        `Route updated: room ${roomId} migrated from ${oldWorkerId} to ${newWorkerId}`,
+      );
+      
+      // 更新本地缓存
+      this.roomRoutes.set(roomId, newWorkerId);
+      
+      // 通知房间内的玩家（可选）
+      // 可以发送一个迁移通知，让客户端知道房间已迁移
+    }
+  }
 
   /**
    * 处理客户端消息
@@ -64,13 +106,18 @@ export class MessageRouterService {
       return;
     }
 
-    // 未鉴权的连接，拒绝其他消息
+    // ========== 连接层认证必须先完成 ==========
+    // 所有非 auth/heartbeat 消息都要求用户已认证
+    // 这确保了：
+    // 1. userId 在 Gateway 层确定，不可更改
+    // 2. 同一连接只有一个 userId
+    // 3. Session 正确写入
     if (connection.status !== 'identified' && connection.status !== 'in-room') {
       this.sendErrorByType(connection.id, 'NOT_AUTHENTICATED');
       return;
     }
 
-    // 房间管理消息
+    // ========== 房间管理消息 ==========
     if (msgType === MessageType.ROOM_JOIN || msgType === MessageType.MSG_ROOM_JOIN_OR_CREATE) {
       await this.handleJoinOrCreate(connection, payload, message.token);
       return;
@@ -129,7 +176,19 @@ export class MessageRouterService {
     roomId: string,
     token?: string,
   ): Promise<void> {
-    const workerId = await this.redisService.client.get(RedisKeys.roomWorker(roomId));
+    // 优先使用缓存的路由
+    let workerId = this.roomRoutes.get(roomId);
+    
+    // 如果缓存中没有，从 Redis 查询
+    if (!workerId) {
+      const result = await this.redisService.client.get(RedisKeys.roomWorker(roomId));
+      workerId = result || undefined;
+      
+      if (workerId) {
+        // 更新缓存
+        this.roomRoutes.set(roomId, workerId);
+      }
+    }
 
     if (!workerId) {
       this.sendErrorByType(connection.id, 'ROOM_NOT_FOUND');
@@ -402,7 +461,7 @@ export class MessageRouterService {
    * 选择处理鉴权的Worker
    */
   private async selectAuthWorker(): Promise<string | null> {
-    const workers = await this.redisService.client.smembers(RedisKeys.workersAll());
+    const workers = await this.getHealthyWorkers();
     if (workers.length === 0) return null;
     return workers[Math.floor(Math.random() * workers.length)];
   }
@@ -414,15 +473,60 @@ export class MessageRouterService {
     // 先尝试按游戏类型选择
     let workers = await this.redisService.client.smembers(RedisKeys.workersByType(gameType));
 
+    // 过滤出健康的Worker
+    workers = await this.filterHealthyWorkers(workers);
+
     // 如果没有专门的Worker，从所有Worker中选择
     if (workers.length === 0) {
-      workers = await this.redisService.client.smembers(RedisKeys.workersAll());
+      workers = await this.getHealthyWorkers();
     }
 
     if (workers.length === 0) return null;
 
     // TODO: 实现更智能的负载均衡
     return workers[Math.floor(Math.random() * workers.length)];
+  }
+
+  /**
+   * 获取所有健康的Worker
+   */
+  private async getHealthyWorkers(): Promise<string[]> {
+    const allWorkers = await this.redisService.client.smembers(RedisKeys.workersAll());
+    return this.filterHealthyWorkers(allWorkers);
+  }
+
+  /**
+   * 过滤出健康的Worker（心跳未超时且非draining状态）
+   */
+  private async filterHealthyWorkers(workerIds: string[]): Promise<string[]> {
+    const HEARTBEAT_TIMEOUT = 30000; // 30秒超时
+    const now = Date.now();
+    const healthyWorkers: string[] = [];
+
+    for (const workerId of workerIds) {
+      const workerData = await this.redisService.client.hgetall(RedisKeys.worker(workerId));
+      
+      if (!workerData || !workerData.lastHeartbeat) {
+        // 没有心跳信息，跳过
+        continue;
+      }
+      
+      // 跳过draining状态的Worker
+      if (workerData.status === 'draining') {
+        this.logger.debug(`Worker ${workerId} is draining, skipping`);
+        continue;
+      }
+      
+      const lastHeartbeat = parseInt(workerData.lastHeartbeat);
+      if (now - lastHeartbeat <= HEARTBEAT_TIMEOUT) {
+        // 心跳正常且状态为active
+        healthyWorkers.push(workerId);
+      } else {
+        this.logger.debug(`Worker ${workerId} heartbeat timeout: ${now - lastHeartbeat}ms`);
+      }
+    }
+
+    return healthyWorkers;
   }
 
   /**

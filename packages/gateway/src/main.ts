@@ -23,6 +23,7 @@ import { NestFactory } from '@nestjs/core';
 import { WsAdapter } from '@nestjs/platform-ws';
 import { GatewayModule } from './gateway.module';
 import { ConfigService } from './config/config.service';
+import { GracefulShutdownService } from './lifecycle/graceful-shutdown.service';
 
 async function bootstrap() {
   // 获取WebSocket端口配置
@@ -35,6 +36,7 @@ async function bootstrap() {
   app.useWebSocketAdapter(new WsAdapter(app));
 
   const configService = app.get(ConfigService);
+  const shutdownService = app.get(GracefulShutdownService);
   const port = configService.port;
   const adminPort = configService.adminPort;
 
@@ -42,6 +44,21 @@ async function bootstrap() {
   await app.listen(adminPort);
   console.log(`[Gateway] Admin API started on port ${adminPort}`);
   console.log(`[Gateway] WebSocket server started on port ${port}, id: ${configService.gatewayId}`);
+  
+  // 优雅关闭
+  process.on('SIGINT', async () => {
+    console.log('[Gateway] Received SIGINT, starting graceful shutdown...');
+    await shutdownService.startShutdown({ timeout: 60000 });
+    await app.close();
+    process.exit(0);
+  });
+
+  process.on('SIGTERM', async () => {
+    console.log('[Gateway] Received SIGTERM, starting graceful shutdown...');
+    await shutdownService.startShutdown({ timeout: 60000 });
+    await app.close();
+    process.exit(0);
+  });
 }
 
 bootstrap();

@@ -8,9 +8,9 @@
  */
 
 import { GameRoom, ClientProxy } from '@gw/worker';
-import { MessageId } from '@gw/core';
+import { MessageType } from '@gw/core';
 import {
-  TestMessageId,
+  TestMessageType,
   TestRoomState,
   TestPlayer,
   TestMessage,
@@ -93,12 +93,12 @@ export class TestRoom extends GameRoom<TestRoomState> {
     this.state.lastUpdated = Date.now();
     
     // 发送完整状态给新玩家
-    await client.send(MessageId.STATE_FULL, {
+    await client.send(MessageType.STATE_FULL, {
       state: this.state,
     });
     
     // 广播玩家加入通知给其他玩家
-    await this.broadcast(MessageId.PLAYER_JOINED, {
+    await this.broadcast(MessageType.PLAYER_JOIN, {
       player,
     }, client.userId);
     
@@ -119,7 +119,7 @@ export class TestRoom extends GameRoom<TestRoomState> {
       this.state.lastUpdated = Date.now();
       
       // 广播玩家离开通知
-      await this.broadcast(MessageId.PLAYER_LEFT, {
+      await this.broadcast(MessageType.PLAYER_LEAVE, {
         userId: client.userId,
         name: player.name,
         reason,
@@ -131,36 +131,39 @@ export class TestRoom extends GameRoom<TestRoomState> {
 
   /**
    * 收到消息时调用
+   * @param client 客户端代理
+   * @param msgType 消息类型（字符串格式）
+   * @param payload 消息负载
    */
-  async onMessage(client: ClientProxy, msgId: number, payload: unknown): Promise<void> {
+  async onMessage(client: ClientProxy, msgType: string, payload: unknown): Promise<void> {
     const player = this.state.players.find(p => p.userId === client.userId);
     const playerName = player?.name || client.userId;
     
-    log('TestRoom', `📨 Message from ${playerName}: msgId=${msgId}`);
+    log('TestRoom', `📨 Message from ${playerName}: ${msgType}`);
     
-    switch (msgId) {
-      case TestMessageId.PING:
+    switch (msgType) {
+      case TestMessageType.PING:
         await this.handlePing(client, payload as PingPayload);
         break;
         
-      case TestMessageId.COUNTER_INC:
+      case TestMessageType.COUNTER_INC:
         await this.handleCounterChange(client, 1, payload as CounterPayload);
         break;
         
-      case TestMessageId.COUNTER_DEC:
+      case TestMessageType.COUNTER_DEC:
         await this.handleCounterChange(client, -1, payload as CounterPayload);
         break;
         
-      case TestMessageId.SET_NAME:
+      case TestMessageType.SET_NAME:
         await this.handleSetName(client, payload as SetNamePayload);
         break;
         
-      case TestMessageId.BROADCAST_MSG:
+      case TestMessageType.BROADCAST_MSG:
         await this.handleBroadcastMsg(client, payload as BroadcastPayload);
         break;
         
       default:
-        log('TestRoom', `   ⚠️ Unknown message type: ${msgId}`);
+        log('TestRoom', `   ⚠️ Unknown message type: ${msgType}`);
     }
   }
 
@@ -182,7 +185,7 @@ export class TestRoom extends GameRoom<TestRoomState> {
       clientTimestamp: payload.timestamp,
       serverTimestamp: Date.now(),
     };
-    await client.send(TestMessageId.PONG, pong);
+    await client.send(TestMessageType.PONG, pong);
     log('TestRoom', `   ↩️ Pong sent`);
   }
 
@@ -209,7 +212,7 @@ export class TestRoom extends GameRoom<TestRoomState> {
     log('TestRoom', `   📊 Counter: ${this.state.counter - change} → ${this.state.counter}`);
     
     // 广播状态变化
-    await this.broadcast(TestMessageId.COUNTER_CHANGED, {
+    await this.broadcast(TestMessageType.COUNTER_CHANGED, {
       counter: this.state.counter,
       changedBy: client.userId,
       change,
@@ -230,7 +233,7 @@ export class TestRoom extends GameRoom<TestRoomState> {
       log('TestRoom', `   ✏️ Name changed: ${oldName} → ${payload.name}`);
       
       // 广播名称变化
-      await this.broadcast(TestMessageId.NAME_CHANGED, {
+      await this.broadcast(TestMessageType.NAME_CHANGED, {
         userId: client.userId,
         oldName,
         newName: payload.name,
@@ -262,7 +265,7 @@ export class TestRoom extends GameRoom<TestRoomState> {
       log('TestRoom', `   💬 Message: "${payload.content}" from ${player.name}`);
       
       // 广播消息
-      await this.broadcast(TestMessageId.USER_MESSAGE, {
+      await this.broadcast(TestMessageType.USER_MESSAGE, {
         ...message,
         playerName: player.name,
       });

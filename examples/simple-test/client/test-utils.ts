@@ -5,21 +5,33 @@
 
 import { Client } from '@gw/client';
 
-// 测试消息ID（与后端一致）
-export const TestMessageId = {
-  PING: 3001,
-  COUNTER_INC: 3002,
-  COUNTER_DEC: 3003,
-  SET_NAME: 3004,
-  BROADCAST_MSG: 3005,
-  PONG: 3101,
-  COUNTER_CHANGED: 3102,
-  NAME_CHANGED: 3103,
-  USER_MESSAGE: 3104,
+// 测试消息类型（与后端一致）- 使用字符串格式
+export const TestMessageType = {
+  PING: 'test:ping',
+  COUNTER_INC: 'test:counter:inc',
+  COUNTER_DEC: 'test:counter:dec',
+  SET_NAME: 'test:name:set',
+  BROADCAST_MSG: 'test:broadcast',
+  PONG: 'test:pong',
+  COUNTER_CHANGED: 'test:counter:changed',
+  NAME_CHANGED: 'test:name:changed',
+  USER_MESSAGE: 'test:user:message',
 } as const;
 
-// Gateway 地址
-export const GATEWAY_URL = process.env.GATEWAY_URL || 'ws://localhost:18080/ws';
+// 兼容旧代码的别名
+export const TestMessageId = TestMessageType;
+
+// 房间状态类型定义
+export interface TestRoomState {
+  counter: number;
+  roomName: string;
+  players: Array<{ userId: string; name: string }>;
+  lastUpdated: number;
+  messages: any[];
+}
+
+// Gateway 地址（默认端口 18080）
+export const GATEWAY_URL = process.env.GATEWAY_URL || 'ws://localhost:27100';
 
 // 颜色输出
 const colors = {
@@ -153,16 +165,16 @@ export function withTimeout<T>(promise: Promise<T>, ms: number, errorMsg?: strin
  */
 export function waitForMessage<T>(
   room: any,
-  msgId: number,
+  msgType: string,
   timeout = 5000
 ): Promise<T> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       cleanup();
-      reject(new Error(`Timeout waiting for message ${msgId}`));
+      reject(new Error(`Timeout waiting for message ${msgType}`));
     }, timeout);
     
-    const cleanup = room.onMessage(msgId, (payload: T) => {
+    const cleanup = room.onMessage(msgType, (payload: T) => {
       clearTimeout(timer);
       cleanup();
       resolve(payload);
