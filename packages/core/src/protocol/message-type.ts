@@ -35,6 +35,9 @@ export const MSG_KICK = 'gw:kick';
 /** 加入房间请求（客户端→服务端） */
 export const MSG_ROOM_JOIN = 'gw:room:join';
 
+/** 加入或创建房间请求（客户端→服务端） */
+export const MSG_ROOM_JOIN_OR_CREATE = 'gw:room:join-or-create';
+
 /** 加入成功（服务端→客户端） */
 export const MSG_ROOM_JOIN_OK = 'gw:room:join:ok';
 
@@ -165,8 +168,8 @@ export const MessageType = {
   MSG_ROOM_CREATE_FAIL: MSG_ROOM_CREATE_FAIL,
 
   // ============ 加入或创建（复合操作） ============
-  ROOM_JOIN_OR_CREATE: MSG_ROOM_JOIN,  // 使用 join 作为加入或创建
-  MSG_ROOM_JOIN_OR_CREATE: MSG_ROOM_JOIN,
+  ROOM_JOIN_OR_CREATE: MSG_ROOM_JOIN_OR_CREATE,
+  MSG_ROOM_JOIN_OR_CREATE: MSG_ROOM_JOIN_OR_CREATE,
   
   ROOM_LIST: MSG_ROOM_LIST,
   MSG_ROOM_LIST: MSG_ROOM_LIST,

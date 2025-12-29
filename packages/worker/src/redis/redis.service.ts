@@ -44,9 +44,12 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
     // 设置消息处理
     this.subscriber.on('message', (channel, message) => {
+      this.logger.debug(`[Redis] Received message on channel: ${channel}, length: ${message.length}`);
       const handler = this.messageHandlers.get(channel);
       if (handler) {
         handler(message);
+      } else {
+        this.logger.warn(`[Redis] No handler registered for channel: ${channel}`);
       }
     });
 
@@ -133,10 +136,9 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
    * 订阅通道
    */
   private async subscribeToChannels(): Promise<void> {
-    const workerChannel = RedisChannels.rpcWorker(this.configService.workerId);
-
-    await this.subscriber.subscribe(workerChannel);
-    this.logger.log(`Subscribed to channel: ${workerChannel}`);
+    // Worker 频道由 MessageHandlerService 订阅，这里不需要提前订阅
+    // 避免订阅时 handler 还未注册的问题
+    this.logger.log('Redis subscription ready');
   }
 
   /**
@@ -144,11 +146,8 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
    */
   async subscribe(channel: string, handler: (message: string) => void): Promise<void> {
     this.messageHandlers.set(channel, handler);
-    // 频道可能已经在 subscribeToChannels 中订阅了
-    if (channel !== RedisChannels.rpcWorker(this.configService.workerId)) {
-      await this.subscriber.subscribe(channel);
-      this.logger.log(`Additionally subscribed to channel: ${channel}`);
-    }
+    await this.subscriber.subscribe(channel);
+    this.logger.log(`Subscribed to channel: ${channel}`);
   }
 
   /**
@@ -171,11 +170,9 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
    */
   async updateStats(roomCount: number, playerCount: number): Promise<void> {
     const workerId = this.configService.workerId;
-    await this.client.hset(RedisKeys.worker(workerId), {
-      roomCount,
-      playerCount,
-      lastHeartbeat: Date.now(),
-    });
+    await this.client.hset(RedisKeys.worker(workerId), 'roomCount', roomCount.toString());
+    await this.client.hset(RedisKeys.worker(workerId), 'playerCount', playerCount.toString());
+    await this.client.hset(RedisKeys.worker(workerId), 'lastHeartbeat', Date.now().toString());
     
     // 续期TTL（根据状态决定时长）
     const status = await this.client.hget(RedisKeys.worker(workerId), 'status');
@@ -203,9 +200,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
    */
   private async sendHeartbeat(): Promise<void> {
     const workerId = this.configService.workerId;
-    await this.client.hset(RedisKeys.worker(workerId), {
-      lastHeartbeat: Date.now(),
-    });
+    await this.client.hset(RedisKeys.worker(workerId), 'lastHeartbeat', Date.now().toString());
   }
 
   /**

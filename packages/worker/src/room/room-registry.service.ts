@@ -22,7 +22,14 @@ export class RoomRegistryService implements OnModuleInit {
 
     // 2. 获取已注册的类型并注册 Worker
     const gameTypes = this.roomManager.getRegisteredGameTypes();
-    await this.redisService.registerWorker(gameTypes);
+    this.logger.log(`About to register worker with gameTypes: ${gameTypes.join(', ')}`);
+    try {
+      await this.redisService.registerWorker(gameTypes);
+      this.logger.log('Worker registration completed');
+    } catch (error) {
+      this.logger.error('Failed to register worker:', error);
+      throw error;
+    }
   }
 
   private registerRoomTypes(): void {

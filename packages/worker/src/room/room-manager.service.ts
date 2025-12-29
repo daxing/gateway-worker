@@ -1,4 +1,4 @@
-import { Injectable, Logger, Type, OnModuleInit, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, Logger, Type, OnModuleInit } from '@nestjs/common';
 import {
   RedisKeys,
   RedisChannels,

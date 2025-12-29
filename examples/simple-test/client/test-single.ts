@@ -38,9 +38,8 @@ async function runSingleClientTest() {
     // Step 1: 连接和认证
     log.step(1, 6, `Connecting and authenticating...${GATEWAY_URL}` );
     client = new Client(GATEWAY_URL, { requestTimeout: 5000 });
-    log.step(1, 6, 'Authenticating...');
+    
     await client.auth('player_test001');
-    log.step(1, 6, 'Authenticating2...');
     result.assert('Client connected', client.isConnected);
     result.assert('Client authenticated', client.isAuthenticated);
     result.assert('User ID exists', !!client.userId);

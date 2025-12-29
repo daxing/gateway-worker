@@ -118,8 +118,12 @@ export class MessageRouterService {
     }
 
     // ========== 房间管理消息 ==========
-    if (msgType === MessageType.ROOM_JOIN || msgType === MessageType.MSG_ROOM_JOIN_OR_CREATE) {
-      await this.handleJoinOrCreate(connection, payload, message.token);
+    if (msgType === MessageType.MSG_ROOM_JOIN) {
+      await this.handleJoinRoom(connection, payload);
+      return;
+    }
+    if (msgType === MessageType.MSG_ROOM_JOIN_OR_CREATE) {
+      await this.handleJoinOrCreate(connection, payload, message.token, message.reqId);
       return;
     }
     if (msgType === MessageType.ROOM_CREATE) {
@@ -542,7 +546,7 @@ export class MessageRouterService {
    * @param payload 请求载荷
    * @param token 可选的认证令牌（用于 Room.onAuth）
    */
-  private async handleJoinOrCreate(connection: Connection, payload: unknown, token?: string): Promise<void> {
+  private async handleJoinOrCreate(connection: Connection, payload: unknown, token?: string, clientReqId?: string): Promise<void> {
     const parseResult = JoinOrCreateRequestSchema.safeParse(payload);
     if (!parseResult.success) {
       this.connectionService.sendByType(connection.id, MessageType.ROOM_JOIN_FAIL, {
@@ -593,12 +597,14 @@ export class MessageRouterService {
       if (!workerId) {
         // 清理锁
         await this.redisService.client.del(lockKey);
+        this.logger.warn(`[JoinOrCreate] No worker available for gameType: ${gameType}`);
         this.connectionService.sendByType(connection.id, MessageType.ROOM_JOIN_FAIL, {
           success: false,
           error: 'NO_WORKER_AVAILABLE',
         });
         return;
       }
+      this.logger.debug(`[JoinOrCreate] Selected worker: ${workerId} for gameType: ${gameType}`);
       await this.redisService.client.hset(lockKey, 'workerId', workerId);
       
       // 预先设置房间到 Worker 的映射
@@ -627,7 +633,7 @@ export class MessageRouterService {
     // - 对 requestCount>1 的请求：等待房间创建完成后加入
     const message: GatewayToWorkerMessage = {
       type: 'client-message',
-      requestId: uuid(),
+      requestId: clientReqId || uuid(), // 使用客户端的 reqId，如果没有则生成
       gatewayId: this.configService.gatewayId,
       connectionId: connection.id,
       userId: connection.userId,
@@ -645,6 +651,7 @@ export class MessageRouterService {
       timestamp: Date.now(),
     };
 
+    this.logger.debug(`[JoinOrCreate] Publishing message to worker ${workerId}, channel: ${RedisChannels.rpcWorker(workerId)}`);
     await this.redisService.publish(RedisChannels.rpcWorker(workerId), message);
   }
 

@@ -210,10 +210,9 @@ export class MessageHandlerService implements OnModuleInit {
   }
 
   private async handleJoinRoom(msg: GatewayToWorkerMessage, userId: string): Promise<void> {
-    const { roomId, options = {} } = msg.payload as {
-      roomId: string;
-      options?: Record<string, unknown>;
-    };
+    const payload = msg.payload as Record<string, unknown>;
+    const roomId = payload.roomId as string;
+    const { roomId: _roomId, password, ...options } = payload;
 
     const room = this.roomManager.getRoom(roomId);
     if (!room) {
@@ -243,9 +242,8 @@ export class MessageHandlerService implements OnModuleInit {
     
     // 传递 token 到 options 中（如果有）
     const joinOptions = { ...options };
-    if (msg.token) {
-      joinOptions.token = msg.token;
-    }
+    if (password) joinOptions.password = password;
+    if (msg.token) joinOptions.token = msg.token;
 
     const success = await this.roomManager.joinRoom(room, client, joinOptions, authContext);
 
@@ -572,6 +570,7 @@ export class MessageHandlerService implements OnModuleInit {
     message: WorkerToGatewayMessage,
   ): Promise<void> {
     const channel = RedisChannels.rpcGateway(gatewayId);
+    this.logger.debug(`[sendToGateway] Sending to ${gatewayId}, channel: ${channel}, msgType: ${message.msgType}`);
     await this.redis.publish(channel, message);
   }
 }

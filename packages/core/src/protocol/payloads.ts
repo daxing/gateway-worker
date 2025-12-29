@@ -49,7 +49,7 @@ export type CreateRoomResponse = z.infer<typeof CreateRoomResponseSchema>;
 export const JoinRoomRequestSchema = z.object({
   roomId: z.string(),
   password: z.string().optional(),
-});
+}).passthrough();  // 允许额外字段传递给 Worker
 export type JoinRoomRequest = z.infer<typeof JoinRoomRequestSchema>;
 
 /**

@@ -162,10 +162,12 @@ export class ConnectionService {
   /**
    * 发送消息给连接（使用 msgType 字符串格式）
    */
-  sendByType(connectionId: string, msgType: string, payload: unknown): boolean {
+  sendByType(connectionId: string, msgType: string, payload: unknown, reqId?: string): boolean {
     const socket = this.sockets.get(connectionId);
     if (socket && socket.readyState === WebSocket.OPEN) {
-      const message = JSON.stringify({ msgType, payload });
+      const message = reqId 
+        ? JSON.stringify({ msgType, payload, reqId })
+        : JSON.stringify({ msgType, payload });
       socket.send(message);
       return true;
     }

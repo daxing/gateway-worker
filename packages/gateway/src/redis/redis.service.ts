@@ -43,9 +43,12 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
     // 设置消息处理
     this.subscriber.on('message', (channel, message) => {
+      this.logger.debug(`[Redis] Received message on channel: ${channel}, length: ${message.length}`);
       const handler = this.messageHandlers.get(channel);
       if (handler) {
         handler(message);
+      } else {
+        this.logger.warn(`[Redis] No handler for channel: ${channel}`);
       }
     });
 
@@ -99,7 +102,8 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
    */
   async publish(channel: string, message: string | object): Promise<void> {
     const data = typeof message === 'string' ? message : JSON.stringify(message);
-    await this.client.publish(channel, data);
+    const result = await this.client.publish(channel, data);
+    this.logger.debug(`[Redis] Published to channel: ${channel}, subscribers: ${result}, data length: ${data.length}`);
   }
 
   /**

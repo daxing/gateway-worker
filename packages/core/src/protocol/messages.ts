@@ -11,8 +11,8 @@ export interface ClientMessage {
   payload?: unknown;
   /** 目标房间ID（多房间模式必须指定） */
   roomId?: string;
-  /** 序列号（可选，用于请求-响应匹配） */
-  seq?: number;
+  /** 请求ID（用于请求-响应匹配） */
+  reqId?: string;
   /** 认证 token（加入房间时可选传入） */
   token?: string;
 }

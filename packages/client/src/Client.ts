@@ -331,8 +331,8 @@ export class Client {
         roomId?: string;
         error?: string;
       }>(MessageType.MSG_ROOM_JOIN, { 
-        roomId, 
-        options 
+        roomId,
+        ...options  // 传递所有 options
       });
       
       // 兼容两种响应格式：有 success 字段或有 roomId 字段

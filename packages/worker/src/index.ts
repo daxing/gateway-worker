@@ -72,7 +72,7 @@ export async function createWorker(config: WorkerConfig): Promise<WorkerInstance
 
   // Create NestJS application with custom auth handler
   const app = await NestFactory.create(WorkerModule.forRoot(config.auth), {
-    logger: ['error', 'warn', 'log'],
+    logger: ['error', 'warn', 'log', 'debug'],
   });
 
   // Register custom room types

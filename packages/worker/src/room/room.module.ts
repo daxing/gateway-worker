@@ -1,4 +1,4 @@
-import { Module, Global, DynamicModule, forwardRef } from '@nestjs/common';
+import { Module, Global, DynamicModule } from '@nestjs/common';
 import { RoomManagerService } from './room-manager.service';
 import { MessageHandlerService } from './message-handler.service';
 import { RoomRegistryService } from './room-registry.service';
@@ -27,7 +27,7 @@ export class RoomModule {
         RoomRegistryService,
         RoomPersistenceService,
       ],
-      exports: [RoomManagerService],
+      exports: [RoomManagerService, RoomPersistenceService],
     };
   }
 }

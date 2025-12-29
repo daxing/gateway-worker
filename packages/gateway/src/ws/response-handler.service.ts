@@ -194,10 +194,15 @@ export class ResponseHandlerService implements OnModuleInit {
    * 处理客户端响应
    */
   private handleClientResponse(message: WorkerToGatewayMessage): void {
-    const { connectionId, msgType, payload } = message;
+    const { connectionId, msgType, payload, requestId } = message;
+    
+    this.logger.debug(`[handleClientResponse] connectionId=${connectionId}, msgType=${msgType}, requestId=${requestId}, hasPayload=${!!payload}`);
 
     if (connectionId && msgType) {
-      this.connectionService.sendByType(connectionId, msgType, payload);
+      this.connectionService.sendByType(connectionId, msgType, payload, requestId);
+      this.logger.debug(`[handleClientResponse] Response sent to connection: ${connectionId}`);
+    } else {
+      this.logger.warn(`[handleClientResponse] Missing connectionId or msgType`);
     }
   }
 
