@@ -113,6 +113,7 @@ export class Client {
   private reqCounter = 0;
   private reconnectAttempts = 0;
   private heartbeatTimer: ReturnType<typeof setTimeout> | null = null;
+  private sessionToken: string | null = null; // 保存会话令牌用于重连
   
   private _state: ConnectionState = 'disconnected';
   private _userId: string | null = null;
@@ -201,12 +202,14 @@ export class Client {
     
     const response = await this.request<{ 
       success: boolean; 
-      userId?: string; 
+      userId?: string;
+      sessionToken?: string;
       error?: string;
     }>(MessageType.MSG_AUTH, { token });
     
     if (response.success && response.userId) {
       this._userId = response.userId;
+      this.sessionToken = response.sessionToken || null; // 保存 sessionToken
       this.setState('authenticated');
     } else {
       throw new Error(response.error || 'Authentication failed');
@@ -440,8 +443,52 @@ export class Client {
     roomId: string, 
     sessionId: string
   ): Promise<Room<State>> {
-    // TODO: 实现重连逻辑
-    throw new Error('Reconnect not implemented yet');
+    // 这个方法不再需要，因为我们使用了更简单的方案
+    // 客户端只需要调用 autoReconnect() 即可
+    throw new Error('Use autoReconnect() instead. This method is deprecated.');
+  }
+
+  /**
+   * 自动重连（使用 sessionToken）
+   * 
+   * 在 WebSocket 断开后自动调用
+   */
+  private async autoReconnect(): Promise<void> {
+    if (!this.sessionToken) {
+      this.logger('No sessionToken available for reconnect');
+      return;
+    }
+
+    try {
+      // 重新建立 WebSocket 连接
+      await this.connect();
+
+      // 发送重连请求
+      const response = await this.request<{
+        userId: string;
+        rooms: Array<{ roomId: string; gameType: string }>;
+      }>(MessageType.MSG_RECONNECT, {
+        sessionToken: this.sessionToken,
+      });
+
+      // 恢复用户状态
+      this._userId = response.userId;
+      this.setState('authenticated');
+
+      // 重新创建 Room 实例（如果客户端还有引用）
+      for (const roomInfo of response.rooms) {
+        const existingRoom = this._rooms.get(roomInfo.roomId);
+        if (existingRoom) {
+          // 通知 Room 已重连
+          existingRoom.handleMessage(MessageType.MSG_RECONNECT_OK, undefined, roomInfo);
+        }
+      }
+
+      this.logger(`Reconnected successfully as user ${response.userId}, rejoined ${response.rooms.length} rooms`);
+    } catch (error) {
+      this.logger('Reconnect failed:', error);
+      throw error;
+    }
   }
   
   /**
@@ -680,9 +727,10 @@ export class Client {
       });
     });
     
-    // 自动重连
+    // 自动重连（如果有 sessionToken）
     if (
       wasAuthenticated &&
+      this.sessionToken &&
       this.options.autoReconnect && 
       this.reconnectAttempts < this.options.maxReconnectAttempts
     ) {
@@ -691,7 +739,9 @@ export class Client {
       console.log(`[Client] Reconnecting in ${delay}ms (attempt ${this.reconnectAttempts})`);
       
       setTimeout(() => {
-        this.connect().catch(() => {});
+        this.autoReconnect().catch((error) => {
+          console.error('[Client] Reconnect failed:', error);
+        });
       }, delay);
     }
   }
@@ -718,6 +768,12 @@ export class Client {
     if (this.heartbeatTimer) {
       clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = null;
+    }
+  }
+  
+  private logger(...args: any[]): void {
+    if (typeof console !== 'undefined') {
+      console.log('[Client]', ...args);
     }
   }
 }

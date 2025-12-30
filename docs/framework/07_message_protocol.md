@@ -81,11 +81,13 @@ interface ClientMessage {
   "token": "req-abc123",
   "payload": {
     "userId": "player_123",
-    "sessionId": "session-xyz",
+    "sessionToken": "session-abc123xyz",  
     "serverTime": 1735460400000
   }
 }
 ```
+
+**说明**：`sessionToken` 用于断线重连，客户端需保存此令牌。
 
 #### 响应（失败）
 ```json
@@ -99,6 +101,55 @@ interface ClientMessage {
   }
 }
 ```
+
+### 重连消息
+
+#### 客户端请求重连
+```json
+{
+  "msgType": "gw:reconnect",
+  "token": "req-reconnect-1",
+  "payload": {
+    "sessionToken": "session-abc123xyz"
+  }
+}
+```
+
+#### 重连成功
+```json
+{
+  "msgType": "gw:reconnect:ok",
+  "token": "req-reconnect-1",
+  "payload": {
+    "userId": "player_123",
+    "rooms": [
+      {"roomId": "room-1", "gameType": "poker"},
+      {"roomId": "room-2", "gameType": "blackjack"}
+    ],
+    "serverTime": 1735460400000
+  }
+}
+```
+
+#### 重连失败
+```json
+{
+  "msgType": "gw:reconnect:fail",
+  "token": "req-reconnect-1",
+  "payload": {
+    "error": "SESSION_EXPIRED",
+    "message": "Session expired or invalid",
+    "serverTime": 1735460400000
+  }
+}
+```
+
+**重连流程说明**：
+1. 客户端检测到断线，使用保存的 `sessionToken` 发起重连
+2. Gateway验证sessionToken，恢复连接映射关系
+3. Gateway向Worker发送 `reconnect-room` 消息更新成员信息
+4. 返回用户所在的所有房间列表
+5. 客户端无需重新加入房间，状态无缝恢复
 
 ### 房间管理消息
 
@@ -205,7 +256,7 @@ interface ClientMessage {
 
 ```typescript
 interface GatewayToWorkerMessage {
-  type: 'auth' | 'room_join' | 'room_leave' | 'room_message';
+  type: 'auth' | 'room_join' | 'room_leave' | 'room_message' | 'reconnect-room' | 'kick-connection';
   requestId: string;
   gatewayId: string;
   connectionId: string;
@@ -213,6 +264,10 @@ interface GatewayToWorkerMessage {
   msgType: string;
   payload: any;
   timestamp: number;
+  
+  // reconnect-room 特有字段
+  roomId?: string;
+  sendState?: boolean;  // 是否需要同步状态，默认false
 }
 
 interface WorkerToGatewayMessage {
@@ -258,6 +313,63 @@ interface WorkerToGatewayMessage {
   },
   "success": true,
   "timestamp": 1735460401000
+}
+```
+
+### 重连房间RPC（Gateway → Worker）
+
+用于Gateway重启或客户端重连时，更新Worker侧的连接映射关系。
+
+```json
+{
+  "type": "reconnect-room",
+  "requestId": "rpc-reconnect-1",
+  "gatewayId": "gateway-fb9bbd9f",
+  "connectionId": "conn-new-xyz",
+  "userId": "player_123",
+  "roomId": "room-xyz789",
+  "sendState": false,
+  "timestamp": 1735460400000
+}
+```
+
+**字段说明**：
+- `sendState`: 是否需要同步房间状态，默认 `false`
+  - `false`: 仅更新Redis中的member连接信息（默认行为）
+  - `true`: 同时向客户端发送当前房间状态（特殊场景）
+
+**Worker处理**：
+```typescript
+async handleReconnectRoom(message) {
+  // 更新Redis中的member信息
+  await redis.hset(`gw:room:${message.roomId}:members`, message.userId, {
+    userId: message.userId,
+    gatewayId: message.gatewayId,
+    connectionId: message.connectionId
+  });
+  
+  // 默认不同步状态（客户端和Worker都已有状态）
+  if (message.sendState) {
+    const room = this.rooms.get(message.roomId);
+    if (room) {
+      room.sendState(message.userId);
+    }
+  }
+}
+```
+
+### 踢出连接RPC（Gateway → Worker）
+
+用于通知Worker某个连接已断开。
+
+```json
+{
+  "type": "kick-connection",
+  "requestId": "rpc-kick-1",
+  "gatewayId": "gateway-fb9bbd9f",
+  "connectionId": "conn-old-xyz",
+  "userId": "player_123",
+  "timestamp": 1735460400000
 }
 ```
 

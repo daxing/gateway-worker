@@ -396,12 +396,19 @@ export class RoomManagerService implements OnModuleInit {
    * 通知Gateway用户加入房间
    */
   private async notifyUserJoinedRoom(client: ClientProxy, roomId: string): Promise<void> {
+    // 获取房间信息（包含 gameType）
+    const room = this.rooms.get(roomId);
+    const gameType = room?.gameType || 'unknown';
+    
     const message: WorkerToGatewayMessage = {
       type: 'user-joined-room',
       workerId: this.configService.workerId,
       connectionId: client.connectionId,
       userId: client.userId,
       roomId,
+      payload: {
+        gameType, // 传递房间类型给 Gateway
+      },
       timestamp: Date.now(),
     };
 

@@ -2,6 +2,7 @@ import { Module, DynamicModule } from '@nestjs/common';
 import { ConfigModule } from './config/config.module';
 import { RedisModule } from './redis/redis.module';
 import { ConnectionModule } from './connection/connection.module';
+import { SessionModule } from './session/session.module';
 import { WsGatewayModule } from './ws/ws.module';
 import { AdminModule } from './admin/admin.module';
 import { RateLimitModule } from './ratelimit/rate-limit.module';
@@ -21,6 +22,7 @@ export class GatewayModule {
         ConfigModule,
         RedisModule,
         ConnectionModule,
+        SessionModule,
         WsGatewayModule.forRoot({ port: options.wsPort }),
         AdminModule,
         RateLimitModule,

@@ -3,7 +3,13 @@
  * 所有Key使用 gw: 前缀
  */
 export const RedisKeys = {
-  // 用户会话
+  // 用户会话（用于断线重连）
+  userSession: (userId: string) => `gw:user:${userId}:session`,
+
+  // 会话令牌到用户ID的映射（用于快速查找）
+  sessionToken: (token: string) => `gw:session:token:${token}`,
+
+  // 用户会话（旧版，保留兼容性）
   session: (userId: string) => `gw:session:${userId}`,
 
   // 用户当前房间

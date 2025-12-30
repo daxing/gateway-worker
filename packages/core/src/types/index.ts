@@ -8,6 +8,9 @@ export type ConnectionStatus =
   | 'in-room'
   | 'disconnected';
 
+// 会话相关类型
+export * from './session.js';
+
 /**
  * Gateway端连接结构
  * 
@@ -59,15 +62,6 @@ export interface WorkerInfo {
   playerCount: number;
   lastHeartbeat: number;
   startedAt: number;
-}
-
-/**
- * 用户Session（存储在Redis）
- */
-export interface UserSession {
-  gatewayId: string;
-  connectionId: string;
-  connectedAt: number;
 }
 
 /**

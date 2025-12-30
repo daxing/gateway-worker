@@ -43,7 +43,16 @@ describe('MessageRouterService', () => {
       getConnection: jest.fn(),
     } as unknown as jest.Mocked<ConnectionService>;
 
-    service = new MessageRouterService(configService, redisService, connectionService);
+    const sessionService = {
+      createOrUpdateSession: jest.fn(),
+      getSessionByUserId: jest.fn(),
+      getSessionByToken: jest.fn(),
+      updateConnectionInfo: jest.fn(),
+      addRoomToSession: jest.fn(),
+      removeRoomFromSession: jest.fn(),
+    } as any;
+
+    service = new MessageRouterService(configService, redisService, connectionService, sessionService);
   });
 
   afterEach(() => {

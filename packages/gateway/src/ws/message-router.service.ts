@@ -12,10 +12,13 @@ import {
   JoinRoomRequestSchema,
   JoinOrCreateRequestSchema,
   Connection,
+  ReconnectRequest,
+  ReconnectResponse,
 } from '@gw/core';
 import { ConfigService } from '../config/config.service';
 import { RedisService } from '../redis/redis.service';
 import { ConnectionService } from '../connection/connection.service';
+import { SessionService } from '../session/session.service';
 
 @Injectable()
 export class MessageRouterService {
@@ -28,6 +31,7 @@ export class MessageRouterService {
     private readonly configService: ConfigService,
     private readonly redisService: RedisService,
     private readonly connectionService: ConnectionService,
+    private readonly sessionService: SessionService,
   ) {
     // 监听路由更新
     this.initializeRouteUpdateListener();
@@ -71,9 +75,6 @@ export class MessageRouterService {
 
   /**
    * 处理客户端消息
-   * 
-   * 处理客户端消息
-   * 
    * 使用字符串消息类型格式：{ type: 'gw:auth', payload: {...} }
    */
   async handleMessage(connection: Connection, message: ClientMessage): Promise<void> {
@@ -139,8 +140,7 @@ export class MessageRouterService {
       return;
     }
     if (msgType === MessageType.RECONNECT) {
-      // TODO: 实现重连逻辑
-      this.sendErrorByType(connection.id, 'NOT_IMPLEMENTED');
+      await this.handleReconnect(connection, payload);
       return;
     }
 
@@ -255,7 +255,7 @@ export class MessageRouterService {
 
     // 转发鉴权请求到Worker
     const message: GatewayToWorkerMessage = {
-      type: 'auth',
+      type: 'auth',  // NOTICE: 鉴权消息类型是否有必要和MessageType.AUTH一致？
       requestId: uuid(),
       gatewayId: this.configService.gatewayId,
       connectionId: connection.id,
@@ -275,6 +275,141 @@ export class MessageRouterService {
     this.connectionService.sendByType(connection.id, MessageType.MSG_ROOM_LIST_OK, {
       rooms: [],
     });
+  }
+
+  /**
+   * 处理重连请求
+   * 
+   * 统一的重连处理策略：
+   * 
+   * **客户端视角**：
+   * - 客户端只知道 WebSocket 断开了
+   * - 无法区分是自己网络问题还是 Gateway 重启
+   * - 只需发送 sessionToken，不需要指定重连类型
+   * 
+   * **服务端处理**：
+   * - Gateway 收到重连请求时，内存中已无旧 Connection 对象
+   * - 无论是客户端断连还是 Gateway 重启，处理流程相同：
+   *   1. 恢复 Gateway 本地连接映射
+   *   2. 通知 Worker 更新连接信息（Gateway ID + Connection ID）
+   *   3. 不发送房间状态（客户端已有状态）
+   * 
+   * **Worker 重启场景**：
+   * - 不通过重连机制处理
+   * - Worker 应该有独立的容错恢复机制：
+   *   - 启动时从 Redis/持久化恢复房间状态
+   *   - 或延迟加载：收到消息时发现房间不存在，再恢复
+   * - 对客户端和 Gateway 透明
+   */
+  private async handleReconnect(connection: Connection, payload: unknown): Promise<void> {
+    // 只允许未认证的连接进行重连
+    if (connection.status !== 'connected') {
+      this.connectionService.sendByType(connection.id, MessageType.MSG_RECONNECT_FAIL, {
+        success: false,
+        error: 'INVALID_STATE',
+      });
+      return;
+    }
+
+    const request = payload as ReconnectRequest;
+    if (!request?.sessionToken) {
+      this.connectionService.sendByType(connection.id, MessageType.MSG_RECONNECT_FAIL, {
+        success: false,
+        error: 'INVALID_PAYLOAD',
+      });
+      return;
+    }
+
+    // 从 Redis 获取会话信息
+    const session = await this.sessionService.getSessionByToken(request.sessionToken);
+    if (!session) {
+      this.connectionService.sendByType(connection.id, MessageType.MSG_RECONNECT_FAIL, {
+        success: false,
+        error: 'SESSION_NOT_FOUND',
+      });
+      return;
+    }
+
+    const { userId, rooms } = session;
+
+    // 踢掉旧连接（如果存在且还活着）
+    if (session.connectionId && session.gatewayId) {
+      if (session.gatewayId === this.configService.gatewayId) {
+        // 本地 Gateway，检查连接是否还存在
+        const oldConnection = this.connectionService.getConnection(session.connectionId);
+        if (oldConnection) {
+          this.logger.log(`Kicking old connection ${session.connectionId} during reconnect for user ${userId}`);
+          this.connectionService.removeConnection(session.connectionId, 'reconnect-elsewhere');
+        }
+      } else {
+        // 其他 Gateway，发送踢出消息（可能 Gateway 已重启，消息会丢失，无所谓）
+        const kickMessage: GatewayToWorkerMessage = {
+          type: 'kick-connection',
+          requestId: uuid(),
+          gatewayId: this.configService.gatewayId,
+          connectionId: session.connectionId,
+          payload: { reason: 'reconnect-elsewhere' },
+          timestamp: Date.now(),
+        };
+        await this.redisService.publish(RedisChannels.rpcGateway(session.gatewayId), kickMessage);
+      }
+    }
+
+    // 更新连接状态
+    this.connectionService.setUserId(connection.id, userId);
+    this.connectionService.updateStatus(connection.id, 'identified');
+
+    // 更新会话信息
+    await this.sessionService.updateConnectionInfo(
+      userId,
+      this.configService.gatewayId,
+      connection.id
+    );
+
+    // 恢复房间连接
+    const roomsInfo: Array<{ roomId: string; gameType: string }> = [];
+
+    for (const roomInfo of rooms) {
+      const { roomId, gameType } = roomInfo;
+      
+      // 验证房间是否还存在
+      const workerId = await this.redisService.client.get(RedisKeys.roomWorker(roomId));
+      if (!workerId) {
+        this.logger.warn(`Room ${roomId} not found during reconnect for user ${userId}`);
+        // 房间已不存在，从会话中移除
+        await this.sessionService.removeRoomFromSession(userId, roomId);
+        continue;
+      }
+
+      // 更新本地连接的房间信息
+      this.connectionService.addRoom(connection.id, roomId);
+
+      // 通知 Worker 更新房间成员的连接信息（轻量级通知，不发送状态）
+      const updateMessage: GatewayToWorkerMessage = {
+        type: 'reconnect-room',
+        requestId: uuid(),
+        gatewayId: this.configService.gatewayId,
+        connectionId: connection.id,
+        userId,
+        roomId,
+        payload: {
+          sendState: false, // 明确告知不需要发送状态
+        },
+        timestamp: Date.now(),
+      };
+      
+      await this.redisService.publish(RedisChannels.rpcWorker(workerId), updateMessage);
+      roomsInfo.push({ roomId, gameType });
+    }
+
+    // 发送重连成功响应
+    const response: ReconnectResponse = {
+      userId,
+      rooms: roomsInfo,
+    };
+
+    this.connectionService.sendByType(connection.id, MessageType.MSG_RECONNECT_OK, response);
+    this.logger.log(`User ${userId} reconnected successfully, rejoined ${roomsInfo.length} rooms`);
   }
 
   /**

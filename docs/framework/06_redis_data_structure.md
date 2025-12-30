@@ -107,27 +107,40 @@ SMEMBERS gw:workers:poker
 ### 用户会话
 
 ```redis
-# Key格式
+# Key格式（双key结构）
 gw:session:{userId}
+gw:session:token:{sessionToken}
 
 # 类型
 Hash
 
 # TTL
-3600秒 (1小时)
+300秒 (5分钟，每次活动自动续期)
 
 # 字段
 HGETALL gw:session:player_123
 {
   "userId": "player_123",
+  "sessionToken": "session-abc123xyz",  # 重连令牌
   "connectionId": "conn-abc123",
   "gatewayId": "gateway-fb9bbd9f",
-  "roomId": "room-xyz789",              # 可选
-  "status": "in-room",                  # connected | authenticated | in-room
-  "lastActivity": "1735460400000",
+  "rooms": "[{\"roomId\":\"room-1\",\"gameType\":\"poker\"},{\"roomId\":\"room-2\",\"gameType\":\"blackjack\"}]",
+  "lastActiveAt": "1735460400000",
   "createdAt": "1735456800000"
 }
+
+# Token快速查找
+HGETALL gw:session:token:session-abc123xyz
+{
+  "userId": "player_123"  # 仅存储userId，快速反查
+}
 ```
+
+**设计说明**：
+- **双key结构**：通过userId或sessionToken都能快速查找
+- **rooms数组**：存储 `{roomId, gameType}` 避免查询大型roomState
+- **TTL 5分钟**：平衡内存占用和重连窗口期
+- **自动续期**：每次活动（消息、重连）自动延长TTL
 
 ## 房间管理
 

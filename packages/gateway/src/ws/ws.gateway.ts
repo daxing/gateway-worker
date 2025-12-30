@@ -105,17 +105,6 @@ export class WsGateway implements OnModuleInit, OnModuleDestroy {
             return;
           }
 
-          // 处理认证消息
-          if (message.type === 'auth') {
-            const authResponse = {
-              type: 'auth_response',
-              payload: { status: 'success', userId: message.payload.userId },
-              timestamp: Date.now()
-            };
-            client.send(JSON.stringify(authResponse));
-            return;
-          }
-
           // 处理标准格式的心跳消息
           if (message.msgType === MessageType.HEARTBEAT) {
             // 回复心跳确认
@@ -210,11 +199,6 @@ export class WsGateway implements OnModuleInit, OnModuleDestroy {
         });
         
         await Promise.all(notifyPromises);
-      }
-
-      // 清理用户Session
-      if (connection.userId) {
-        await this.redisService.client.del(RedisKeys.session(connection.userId));
       }
 
       // 清理限流计数器

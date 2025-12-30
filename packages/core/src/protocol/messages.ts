@@ -23,7 +23,9 @@ export interface ClientMessage {
 export type GatewayToWorkerMessageType =
   | 'auth'
   | 'client-message'
-  | 'client-disconnect';
+  | 'client-disconnect'
+  | 'reconnect-room'
+  | 'kick-connection';
 
 /**
  * Gateway -> Worker 消息格式

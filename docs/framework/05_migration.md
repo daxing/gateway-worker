@@ -317,37 +317,99 @@ export class MessageRouterService implements OnModuleInit {
 
 ## 客户端透明性
 
-### SDK自动处理
+### SDK自动重连
+
+框架提供基于 sessionToken 的自动重连机制，客户端无需感知迁移或断线原因。
 
 ```typescript
-export class Room {
-  private reconnecting = false;
+export class Client {
+  private sessionToken?: string;
+  private reconnectAttempts = 0;
+  private maxReconnectAttempts = 5;
   
   /**
-   * 监听连接断开（可能是迁移导致）
+   * 认证成功后保存 sessionToken
    */
-  private setupMigrationHandling(): void {
-    this.socket.on('close', async () => {
-      if (this.reconnecting) return;
-      
-      this.reconnecting = true;
-      
-      // 短暂延迟后重连
-      await this.sleep(1000);
-      
-      try {
-        // 重新加入房间（新Worker会自动接管）
-        await this.client.rejoin(this.id);
-        
-        this.emit('reconnected');
-        this.reconnecting = false;
-      } catch (error) {
-        this.emit('reconnect_failed', error);
+  async auth(token: string): Promise<AuthResponse> {
+    const response = await this.sendRequest('gw:auth', { token });
+    
+    if (response.success) {
+      // 保存用于重连
+      this.sessionToken = response.sessionToken;
+    }
+    
+    return response;
+  }
+  
+  /**
+   * 监听连接断开并自动重连
+   */
+  private setupAutoReconnect(): void {
+    this.socket.on('close', () => {
+      if (!this.sessionToken || this.reconnectAttempts >= this.maxReconnectAttempts) {
+        this.emit('reconnect_failed');
+        return;
       }
+      
+      // 指数退避
+      const delay = Math.min(1000 * Math.pow(2, this.reconnectAttempts), 10000);
+      
+      setTimeout(async () => {
+        this.reconnectAttempts++;
+        await this.autoReconnect();
+      }, delay);
     });
+  }
+  
+  /**
+   * 自动重连
+   */
+  private async autoReconnect(): Promise<void> {
+    try {
+      // 1. 重新建立WebSocket连接
+      await this.connect();
+      
+      // 2. 使用 sessionToken 恢复会话
+      const response = await this.sendRequest('gw:reconnect', {
+        sessionToken: this.sessionToken
+      });
+      
+      if (response.success) {
+        this.reconnectAttempts = 0;
+        
+        // 3. 重新绑定房间事件（连接已恢复，无需重新加入）
+        for (const roomInfo of response.rooms) {
+          const room = this.rooms.get(roomInfo.roomId);
+          if (room) {
+            room.reconnected();
+          }
+        }
+        
+        this.emit('reconnected', response.rooms);
+      } else {
+        throw new Error(response.error);
+      }
+    } catch (error) {
+      this.emit('reconnect_error', error);
+      // 继续尝试
+      this.setupAutoReconnect();
+    }
   }
 }
 ```
+
+**关键特性**：
+- ✅ 客户端只需保存 `sessionToken`，无需记住房间列表
+- ✅ 断线后自动重连，指数退避策略
+- ✅ 服务端恢复所有房间连接，返回房间列表
+- ✅ 无需重新加入房间，状态无缝延续
+- ✅ 对业务代码透明，Room实例继续有效
+
+**适用场景**：
+- 客户端网络断线
+- Gateway重启或崩溃
+- 房间迁移导致的临时断线
+- 负载均衡切换连接
 
 ### 迁移过程中的消息处理
 

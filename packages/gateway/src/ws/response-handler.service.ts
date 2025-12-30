@@ -3,13 +3,13 @@ import {
   MessageType,
   RedisChannels,
   RedisKeys,
-  LUA_SET_SESSION,
   WorkerToGatewayMessage,
   BroadcastMessage,
 } from '@gw/core';
 import { ConfigService } from '../config/config.service';
 import { RedisService } from '../redis/redis.service';
 import { ConnectionService } from '../connection/connection.service';
+import { SessionService } from '../session/session.service';
 
 @Injectable()
 export class ResponseHandlerService implements OnModuleInit {
@@ -19,6 +19,7 @@ export class ResponseHandlerService implements OnModuleInit {
     private readonly configService: ConfigService,
     private readonly redisService: RedisService,
     private readonly connectionService: ConnectionService,
+    private readonly sessionService: SessionService,
   ) {}
 
   onModuleInit() {
@@ -124,7 +125,7 @@ export class ResponseHandlerService implements OnModuleInit {
       return;
     }
 
-    if (!success || !userId) {
+    if (!success || !userId) { // NOTICE: 鉴权失败如何考虑连接的管理，是清理连接还是允许重试？
       // 鉴权失败，重置状态允许重试
       this.connectionService.updateStatus(connectionId, 'connected');
       this.connectionService.sendByType(connectionId, MessageType.AUTH_FAIL, {
@@ -135,23 +136,16 @@ export class ResponseHandlerService implements OnModuleInit {
       return;
     }
 
-    // 鉴权成功，原子写入session
-    const sessionKey = RedisKeys.session(userId);
-    const oldSession = (await this.redisService.evalScript(
-      LUA_SET_SESSION,
-      [sessionKey],
-      [this.configService.gatewayId, connectionId, Date.now()],
-    )) as [string, string] | null;
+    // 鉴权成功，检查是否有旧连接需要踢出
+    const existingSession = await this.sessionService.getSessionByUserId(userId);
+    const oldConnectionId = existingSession?.connectionId;
+    const oldGatewayId = existingSession?.gatewayId;
 
-    // 如果有旧session，踢掉旧连接
-    if (oldSession) {
-      const [oldGatewayId, oldConnectionId] = oldSession;
-
+    // 如果有旧连接，踢掉
+    if (oldConnectionId && oldGatewayId) {
       // 检查是否是同一个连接的重复认证
       if (oldConnectionId === connectionId && oldGatewayId === this.configService.gatewayId) {
         this.logger.warn(`Same connection re-authenticated: ${connectionId}, userId: ${userId}, skipping duplicate response`);
-        // 注意：虽然跳过响应，但仍需确保连接状态已设置
-        // 后面会统一设置连接状态，所以这里不return
       } else if (oldGatewayId === this.configService.gatewayId) {
         // 旧连接在本Gateway，直接踢
         this.logger.log(`Kicking old connection: ${oldConnectionId} for user: ${userId}`);
@@ -171,22 +165,28 @@ export class ResponseHandlerService implements OnModuleInit {
     }
 
     // 检查是否是重复认证（用于判断是否需要发送响应）
-    const isDuplicateAuth = oldSession && 
-      oldSession[1] === connectionId && 
-      oldSession[0] === this.configService.gatewayId;
+    const isDuplicateAuth = oldConnectionId === connectionId && oldGatewayId === this.configService.gatewayId;
 
     // 更新连接状态（即使是重复认证也要确保状态正确）
     this.connectionService.setUserId(connectionId, userId);
     this.connectionService.updateStatus(connectionId, 'identified');
+
+    // 创建或更新会话（用于断线重连）
+    const sessionToken = await this.sessionService.createOrUpdateSession(userId, {
+      gatewayId: this.configService.gatewayId,
+      connectionId,
+      rooms: [], // 认证时还未加入任何房间
+    });
 
     // 只有非重复认证时才发送响应
     if (!isDuplicateAuth) {
       this.connectionService.sendByType(connectionId, MessageType.AUTH_OK, {
         success: true,
         userId,
+        sessionToken, // 返回会话令牌给客户端
         serverTime: Date.now(),
       });
-      this.logger.log(`User authenticated: ${userId}, connection: ${connectionId}`);
+      this.logger.log(`User authenticated: ${userId}, connection: ${connectionId}, sessionToken: ${sessionToken}`);
     }
   }
 
@@ -224,8 +224,8 @@ export class ResponseHandlerService implements OnModuleInit {
    * 
    * 注意：userId 必须已经在 gw:auth 中设置，Room.onAuth 不能修改 userId
    */
-  private handleUserJoinedRoom(message: WorkerToGatewayMessage): void {
-    const { connectionId, roomId } = message;
+  private async handleUserJoinedRoom(message: WorkerToGatewayMessage): Promise<void> {
+    const { connectionId, roomId, payload } = message;
 
     if (connectionId && roomId) {
       const connection = this.connectionService.getConnection(connectionId);
@@ -240,7 +240,14 @@ export class ResponseHandlerService implements OnModuleInit {
       }
 
       this.connectionService.addRoom(connectionId, roomId);
-      this.logger.log(`User joined room: ${roomId}, connection: ${connectionId}`);
+      
+      // 从 Worker 传递的 payload 中获取房间类型
+      const gameType = (payload as any)?.gameType || 'unknown';
+      
+      // 更新会话中的房间列表（包含房间类型）
+      await this.sessionService.addRoomToSession(connection.userId, roomId, gameType);
+      
+      this.logger.log(`User joined room: ${roomId} (${gameType}), connection: ${connectionId}`);
     }
   }
 
@@ -249,7 +256,7 @@ export class ResponseHandlerService implements OnModuleInit {
    * 
    * 多房间模式：从连接的房间集合中移除指定房间
    */
-  private handleUserLeftRoom(message: WorkerToGatewayMessage): void {
+  private async handleUserLeftRoom(message: WorkerToGatewayMessage): Promise<void> {
     const { connectionId, roomId, reason } = message;
 
     if (connectionId) {
@@ -258,6 +265,12 @@ export class ResponseHandlerService implements OnModuleInit {
         // 移除指定房间
         if (roomId) {
           this.connectionService.removeRoom(connectionId, roomId);
+          
+          // 更新会话中的房间列表
+          if (connection.userId) {
+            await this.sessionService.removeRoomFromSession(connection.userId, roomId);
+          }
+          
           this.logger.log(`User left room: ${roomId}, connection: ${connectionId}, reason: ${reason}`);
         }
 

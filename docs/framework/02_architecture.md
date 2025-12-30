@@ -219,17 +219,138 @@ GW_WORKER_ID=worker-3 node worker/dist/main.js
 - 基于房间的天然分片
 - 未来：基于负载的智能调度
 
+## 会话与重连机制
+
+### 会话管理
+
+**SessionService** 负责管理用户会话：
+
+```typescript
+interface UserSession {
+  userId: string;
+  sessionToken: string;              // 重连令牌
+  gatewayId: string;                 // 当前连接的Gateway
+  connectionId: string;              // 连接ID
+  rooms: Array<{                     // 用户当前所在的房间列表
+    roomId: string;
+    gameType: string;                // 存储游戏类型避免查询roomState
+  }>;
+  createdAt: number;
+  lastActiveAt: number;
+}
+```
+
+**存储方式**：
+- Redis Hash 存储，TTL 5分钟
+- 双key结构：`gw:session:{userId}` 和 `gw:session:token:{sessionToken}`
+- 每次活动自动续期
+
+**会话创建**：
+```typescript
+// 认证成功后自动创建
+const sessionToken = await sessionService.createOrUpdateSession(userId, gatewayId, connectionId);
+// 返回给客户端
+```
+
+### 重连机制
+
+**设计原则**：
+- 客户端无需区分重连类型（自身断线 vs Gateway重启）
+- 服务端统一处理所有重连场景
+- 重连时不同步状态（客户端和Worker已有状态）
+- 仅更新连接映射关系
+
+**重连流程**：
+
+1. **客户端发起重连**
+```typescript
+// 客户端只需提供sessionToken
+client.send({
+  msgType: 'gw:reconnect',
+  payload: {
+    sessionToken: 'saved_token_from_auth'
+  }
+});
+```
+
+2. **Gateway处理重连**
+```typescript
+async handleReconnect(connectionId: string, payload: ReconnectRequest) {
+  // 1. 验证sessionToken
+  const session = await sessionService.getSessionByToken(payload.sessionToken);
+  if (!session) {
+    return { success: false, error: 'SESSION_EXPIRED' };
+  }
+  
+  // 2. 更新session信息
+  await sessionService.updateConnectionInfo(session.userId, gatewayId, connectionId);
+  
+  // 3. 恢复连接映射
+  await connectionService.updateUserId(connectionId, session.userId);
+  
+  // 4. 向Worker发送reconnect-room消息（更新Redis member信息）
+  for (const room of session.rooms) {
+    await redisService.publish(`gw:rpc:worker:${room.workerId}`, {
+      type: 'reconnect-room',
+      roomId: room.roomId,
+      userId: session.userId,
+      gatewayId,
+      connectionId,
+      sendState: false  // 不同步状态
+    });
+  }
+  
+  // 5. 返回房间列表
+  return { success: true, rooms: session.rooms };
+}
+```
+
+3. **Worker处理重连**
+```typescript
+async handleReconnectRoom(message: ReconnectRoomMessage) {
+  // 只更新Redis中的member信息
+  await redis.hset(`gw:room:${message.roomId}:members`, message.userId, JSON.stringify({
+    userId: message.userId,
+    gatewayId: message.gatewayId,
+    connectionId: message.connectionId
+  }));
+  
+  // 默认不同步状态（除非明确要求）
+  if (message.sendState) {
+    const room = this.rooms.get(message.roomId);
+    if (room) {
+      // 发送当前状态
+      room.sendState(message.userId);
+    }
+  }
+}
+```
+
+**关键特性**：
+- ✅ 客户端简单：只需保存并使用 sessionToken
+- ✅ 服务端统一：不区分重连类型，一致处理
+- ✅ 性能优化：session存储gameType，避免查询大型roomState
+- ✅ 状态管理：默认不同步（客户端和Worker都有状态）
+- ✅ 自动续期：重连时自动延长session TTL
+
+**适用场景**：
+- 客户端网络抖动断线重连
+- Gateway重启后恢复连接
+- 负载均衡导致的连接切换
+
 ## 故障处理
 
 ### Gateway故障
 ```
-Gateway挂掉 → WebSocket断开 → 客户端重连
+Gateway挂掉 → WebSocket断开 → 客户端检测断线
                               ↓
-                         连接到其他Gateway
+                    自动重连（使用sessionToken）
                               ↓
-                     从Redis恢复Session
+                    连接到其他Gateway（负载均衡）
                               ↓
-                         重新加入房间
+                    验证sessionToken并恢复映射
+                              ↓
+                    继续游戏（无需重新加入房间）
 ```
 
 ### Worker故障

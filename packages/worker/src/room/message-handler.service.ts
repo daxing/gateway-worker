@@ -65,6 +65,10 @@ export class MessageHandlerService implements OnModuleInit {
             await this.handleClientDisconnect(msg);
             break;
 
+          case 'reconnect-room':
+            await this.handleReconnectRoom(msg);
+            break;
+
           default:
             this.logger.warn(`Unknown message type: ${msg.type}`);
         }
@@ -561,6 +565,80 @@ export class MessageHandlerService implements OnModuleInit {
     for (const [roomId, room] of this.roomManager.getAllRooms()) {
       if (room.getPlayer(userId)) {
         await this.roomManager.leaveRoom(room, userId, 'disconnected');
+      }
+    }
+  }
+
+  /**
+   * 处理房间重连请求
+   * 
+   * Gateway 通知 Worker 更新房间成员的连接信息
+   * 
+   * 重连场景（客户端断连或 Gateway 重启）：
+   * - 只更新 Redis 中的连接信息（Gateway ID + Connection ID）
+   * - 默认不发送状态（客户端已有状态，避免不必要的网络开销）
+   * - Worker 内存中的 Room 对象和玩家数据都还在，无需重建
+   */
+  private async handleReconnectRoom(msg: GatewayToWorkerMessage): Promise<void> {
+    const { userId, roomId, gatewayId, connectionId, payload } = msg;
+
+    if (!userId || !roomId) {
+      this.logger.warn('Invalid reconnect-room message: missing userId or roomId');
+      return;
+    }
+
+    const room = this.roomManager.getRoom(roomId);
+    if (!room) {
+      this.logger.warn(`Room ${roomId} not found for reconnect`);
+      return;
+    }
+
+    // 检查用户是否在房间中
+    const player = room.getPlayer(userId);
+    if (!player) {
+      this.logger.warn(`User ${userId} not in room ${roomId}`);
+      return;
+    }
+
+    // 更新 Redis 中的房间成员连接信息
+    const memberData = JSON.stringify({
+      gatewayId,
+      connectionId,
+      joinedAt: Date.now(),
+    });
+
+    await this.redis.client.hset(
+      RedisKeys.roomMembers(roomId),
+      userId,
+      memberData
+    );
+
+    this.logger.log(`Updated connection info for user ${userId} in room ${roomId}: ${gatewayId}/${connectionId}`);
+
+    // 根据 payload 决定是否发送状态（默认不发送）
+    // 预留扩展性：未来如果需要其他重连场景可以设置 sendState: true
+    const sendState = (payload as any)?.sendState === true;
+
+    if (sendState) {
+      // 发送完整状态（预留给未来的 Worker 重启场景）
+      try {
+        const state = room.getState();
+        const response: WorkerToGatewayMessage = {
+          type: 'client-response',
+          workerId: this.workerId,
+          connectionId,
+          msgType: MessageType.MSG_STATE_FULL,
+          payload: {
+            roomId,
+            state,
+          },
+          timestamp: Date.now(),
+        };
+
+        await this.sendToGateway(gatewayId, response);
+        this.logger.log(`Sent full state to reconnected user ${userId} in room ${roomId}`);
+      } catch (error) {
+        this.logger.error(`Failed to send state to reconnected user ${userId}:`, error);
       }
     }
   }
