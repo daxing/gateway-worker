@@ -185,15 +185,37 @@ export class SessionService {
   }
 
   /**
-   * 刷新会话的 TTL
+   * 刷新会话的 TTL（智能刷新）
+   * 
+   * 只有当 TTL 剩余时间少于阈值时才刷新，避免频繁写入
+   * @param userId 用户ID
+   * @param forceRefresh 是否强制刷新（默认false）
    */
-  async refreshSession(userId: string): Promise<void> {
+  async refreshSession(userId: string, forceRefresh = false): Promise<void> {
     const redis = this.redisService.client;
-    const session = await this.getSessionByUserId(userId);
+    const userSessionKey = RedisKeys.userSession(userId);
     
+    if (!forceRefresh) {
+      // 检查剩余 TTL
+      const ttl = await redis.ttl(userSessionKey);
+      
+      // 如果 TTL 大于 2 分钟，不需要刷新
+      if (ttl > 120) {
+        return;
+      }
+      
+      // 如果 TTL 为 -2（key不存在）或 -1（无过期时间），不刷新
+      if (ttl < 0) {
+        return;
+      }
+    }
+    
+    // 获取并刷新 session
+    const session = await this.getSessionByUserId(userId);
     if (session) {
       session.lastActivity = Date.now();
       await this.saveSession(session);
+      this.logger.debug(`Refreshed session for user ${userId}`);
     }
   }
 

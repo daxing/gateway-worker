@@ -84,6 +84,12 @@ export class MessageRouterService {
 
     // 更新活动时间
     this.connectionService.touch(connection.id);
+    
+    // 智能刷新session TTL（如果用户已认证）
+    // 只在TTL剩余不足2分钟时才刷新，避免频繁写入
+    if (connection.userId) {
+      await this.sessionService.refreshSession(connection.userId, false);
+    }
 
     // 必须有消息类型
     if (!msgType) {
@@ -409,6 +415,10 @@ export class MessageRouterService {
     };
 
     this.connectionService.sendByType(connection.id, MessageType.MSG_RECONNECT_OK, response);
+    
+    // 强制刷新 session TTL（重连后重置过期时间）
+    await this.sessionService.refreshSession(userId, true);
+    
     this.logger.log(`User ${userId} reconnected successfully, rejoined ${roomsInfo.length} rooms`);
   }
 
