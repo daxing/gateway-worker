@@ -1,6 +1,6 @@
 {
   "name": "gateway-worker",
-  "version": "1.0.1",
+  "version": "1.0.0",
   "private": true,
   "description": "Gateway-Worker: A scalable distributed game server framework",
   "scripts": {
