@@ -64,12 +64,6 @@ else
     done
     FAILED=1
 fi
-    for pkg in packages/*/package.json; do
-        VERSION=$(jq -r '.version' "$pkg")
-        echo "      $(basename $(dirname $pkg)): $VERSION"
-    done
-    FAILED=1
-fi
 
 # 检查 6: README 文件
 echo ""
