@@ -195,8 +195,9 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     this.cleanupTimer = setInterval(async () => {
       try {
         await this.cleanupDeadGateways();
+        await this.cleanupDeadWorkers();
       } catch (error) {
-        this.logger.error('Failed to cleanup dead gateways', error);
+        this.logger.error('Failed to cleanup dead nodes', error);
       }
     }, this.CLEANUP_INTERVAL);
     
@@ -247,5 +248,65 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     
     // 删除Gateway数据
     await this.client.del(RedisKeys.gateway(gatewayId));
+  }
+
+  /**
+   * 清理过期的Worker节点
+   */
+  private async cleanupDeadWorkers(): Promise<void> {
+    const now = Date.now();
+    const timeout = this.HEARTBEAT_TIMEOUT;
+    
+    // 获取所有Worker
+    const workerIds = await this.client.smembers(RedisKeys.workersAll());
+    
+    let cleaned = 0;
+    for (const workerId of workerIds) {
+      const workerData = await this.client.hgetall(RedisKeys.worker(workerId));
+      
+      if (!workerData || !workerData.lastHeartbeat) {
+        // 没有心跳信息，清理掉
+        await this.removeWorker(workerId);
+        cleaned++;
+        continue;
+      }
+      
+      const lastHeartbeat = parseInt(workerData.lastHeartbeat);
+      if (now - lastHeartbeat > timeout) {
+        // 心跳超时，清理掉
+        this.logger.warn(`Removing dead worker: ${workerId} (last heartbeat: ${new Date(lastHeartbeat).toISOString()})`);        await this.removeWorker(workerId);
+        cleaned++;
+      }
+    }
+    
+    if (cleaned > 0) {
+      this.logger.log(`Cleaned up ${cleaned} dead worker(s)`);
+    }
+  }
+
+  /**
+   * 移除Worker（同时清理gameType注册）
+   */
+  private async removeWorker(workerId: string): Promise<void> {
+    // 获取Worker的gameTypes信息
+    const workerData = await this.client.hgetall(RedisKeys.worker(workerId));
+    
+    if (workerData && workerData.gameTypes) {
+      try {
+        const gameTypes = JSON.parse(workerData.gameTypes);
+        // 从各个gameType集合中移除
+        for (const gameType of gameTypes) {
+          await this.client.srem(RedisKeys.workersByType(gameType), workerId);
+        }
+      } catch (error) {
+        this.logger.warn(`Failed to parse gameTypes for worker ${workerId}`);
+      }
+    }
+    
+    // 从总列表移除
+    await this.client.srem(RedisKeys.workersAll(), workerId);
+    
+    // 删除Worker数据
+    await this.client.del(RedisKeys.worker(workerId));
   }
 }

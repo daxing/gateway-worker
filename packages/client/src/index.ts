@@ -38,8 +38,8 @@
  */
 
 // Core classes
-export { Client, ClientOptions, ConnectionState } from './Client.js';
-export { Room, RoomOptions } from './Room.js';
+export { Client, ClientOptions, ConnectionState } from './Client';
+export { Room, RoomOptions } from './Room';
 
 // Type definitions
 export type {
@@ -54,10 +54,10 @@ export type {
   JoinOrCreateResponse,
   RoomListResponse,
   ReconnectInfo,
-} from './types.js';
+} from './types';
 
-// Re-export MessageId and MessageType from core
-export { MessageId, MessageType } from '@gw/core';
+// Re-export MessageId from core
+export { MessageId } from '@gw/core';
 
 // Default export
-export { Client as default } from './Client.js';
+export { Client as default } from './Client';
