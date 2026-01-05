@@ -13,7 +13,11 @@
     "lint": "pnpm -r lint",
     "test": "pnpm -r test",
     "clean": "pnpm -r clean",
-    "example:blackjack": "pnpm --filter @gw/example-blackjack dev"
+    "example:blackjack": "pnpm --filter @gw/example-blackjack dev",
+    "version:sync": "bash scripts/sync-versions.sh",
+    "publish:packages": "bash scripts/publish.sh",
+    "prepublish:check": "bash scripts/prepublish-check.sh",
+    "prepublishOnly": "pnpm build && pnpm test"
   },
   "devDependencies": {
     "@types/ws": "^8.18.1",

@@ -1,0 +1,46 @@
+# Development files
+src/
+test/
+tests/
+*.test.ts
+*.spec.ts
+*.test.js
+*.spec.js
+
+# Build config
+tsconfig.json
+tsconfig.*.json
+jest.config.js
+jest.*.config.js
+nest-cli.json
+
+# Development tools
+.env
+.env.*
+!.env.example
+
+# Git
+.git
+.gitignore
+.gitattributes
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Dependencies
+node_modules/
+
+# Misc
+.DS_Store
+coverage/
+.nyc_output/
+*.tgz

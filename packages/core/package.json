@@ -35,5 +35,22 @@
     "rimraf": "^5.0.5"
   },
   "keywords": ["gateway", "worker", "game-server", "websocket", "multiplayer"],
-  "license": "MIT"
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yourusername/gateway-worker.git",
+    "directory": "packages/core"
+  },
+  "bugs": {
+    "url": "https://github.com/yourusername/gateway-worker/issues"
+  },
+  "homepage": "https://github.com/yourusername/gateway-worker#readme",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
 }

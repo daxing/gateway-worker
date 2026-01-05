@@ -50,5 +50,25 @@
     "multiplayer",
     "rooms"
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yourusername/gateway-worker.git",
+    "directory": "packages/worker"
+  },
+  "bugs": {
+    "url": "https://github.com/yourusername/gateway-worker/issues"
+  },
+  "homepage": "https://github.com/yourusername/gateway-worker#readme",
+  "bin": {
+    "gw-worker": "./dist/main.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
 }
