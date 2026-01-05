@@ -98,7 +98,7 @@ packages/state/examples/
 
 ### 基础用法
 ```typescript
-import { State, Field, MapField, ArrayField, SetField } from '@gw/state';
+import { State, Field, MapField, ArrayField, SetField } from '@roomkit/state';
 
 class Player {
   @Field('string') name: string = '';
@@ -131,7 +131,7 @@ const encoded = state.encode(false); // 仅编码变化
 
 ### 直接使用 Tracked 集合
 ```typescript
-import { TrackedMap } from '@gw/state';
+import { TrackedMap } from '@roomkit/state';
 
 const inventory = new TrackedMap<string, Item>('/inventory');
 inventory.startTracking();

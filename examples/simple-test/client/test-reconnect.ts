@@ -8,7 +8,7 @@
  * 4. 状态恢复
  */
 
-import { Client, Room, MessageType } from '@gw/client';
+import { Client, Room, MessageType } from '@roomkit/client';
 import {
   log,
   sleep,

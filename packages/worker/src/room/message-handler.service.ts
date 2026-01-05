@@ -6,7 +6,7 @@ import {
   RedisChannels,
   RedisKeys,
   AuthContext,
-} from '@gw/core';
+} from '@roomkit/core';
 import { RedisService } from '../redis/redis.service';
 import { ConfigService } from '../config/config.service';
 import { RoomManagerService } from './room-manager.service';

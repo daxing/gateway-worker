@@ -1,6 +1,6 @@
 import { GameRoom } from '../game-room';
 import { ClientProxy } from '../client-proxy';
-import { MessageType } from '@gw/core';
+import { MessageType } from '@roomkit/core';
 
 /**
  * EchoRoom - 示例游戏房间

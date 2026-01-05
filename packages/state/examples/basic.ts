@@ -1,5 +1,5 @@
 /**
- * @gw/state Example - 演示如何使用状态同步系统
+ * @roomkit/state Example - 演示如何使用状态同步系统
  */
 
 import 'reflect-metadata';
@@ -23,7 +23,7 @@ class GameState extends State {
   @Field('number') startTime: number = 0;
 }
 
-console.log('=== @gw/state Example ===\n');
+console.log('=== @roomkit/state Example ===\n');
 
 // 创建状态实例
 const state = new GameState();

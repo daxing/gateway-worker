@@ -14,13 +14,13 @@ npm whoami
 
 ### 2. 配置 NPM Organization
 
-如果你想使用 `@gw` scope，需要：
+如果你想使用 `@roomkit` scope，需要：
 
 1. 在 npmjs.com 创建一个 organization (名称: `gw`)
 2. 或者修改所有 package.json 中的包名，改为你自己的 scope
 
 ```bash
-# 将 @gw 替换为你的 organization
+# 将 @roomkit 替换为你的 organization
 # 例如: @yourname/core, @yourname/client 等
 ```
 
@@ -95,7 +95,7 @@ git push origin v1.0.0
 - [ ] 每个包都有 README.md
 - [ ] package.json 包含必要的元数据
 - [ ] 已登录 NPM (`npm whoami`)
-- [ ] 有权限发布到 @gw organization
+- [ ] 有权限发布到 @roomkit organization
 
 ## 版本号规则
 
@@ -116,11 +116,11 @@ git push origin v1.0.0
 
 **重要**：必须按以下顺序发布，因为存在依赖关系：
 
-1. `@gw/core` - 核心库，无依赖
-2. `@gw/state` - 状态管理，无依赖
-3. `@gw/client` - 客户端 SDK，依赖 core
-4. `@gw/gateway` - Gateway 服务，依赖 core
-5. `@gw/worker` - Worker 服务，依赖 core 和 state
+1. `@roomkit/core` - 核心库，无依赖
+2. `@roomkit/state` - 状态管理，无依赖
+3. `@roomkit/client` - 客户端 SDK，依赖 core
+4. `@roomkit/gateway` - Gateway 服务，依赖 core
+5. `@roomkit/worker` - Worker 服务，依赖 core 和 state
 
 ## NPM Scripts
 
@@ -139,17 +139,17 @@ pnpm publish:packages
 
 ```bash
 # 检查包是否成功发布
-npm view @gw/core
-npm view @gw/client
-npm view @gw/gateway
-npm view @gw/worker
-npm view @gw/state
+npm view @roomkit/core
+npm view @roomkit/client
+npm view @roomkit/gateway
+npm view @roomkit/worker
+npm view @roomkit/state
 
 # 测试安装
 mkdir test-install
 cd test-install
 npm init -y
-npm install @gw/client @gw/core
+npm install @roomkit/client @roomkit/core
 ```
 
 ## 常见问题
@@ -161,7 +161,7 @@ npm install @gw/client @gw/core
 npm whoami
 
 # 确保是 organization 成员
-npm access ls-collaborators @gw/core
+npm access ls-collaborators @roomkit/core
 ```
 
 ### 2. 包名已被占用
@@ -196,7 +196,7 @@ git push origin :refs/tags/v1.0.0
 
 ```bash
 # 1. 撤销 NPM 发布（24小时内）
-npm unpublish @gw/core@1.0.0
+npm unpublish @roomkit/core@1.0.0
 
 # 2. 或者发布修复版本
 pnpm version:sync 1.0.1

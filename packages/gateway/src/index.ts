@@ -1,12 +1,12 @@
 /**
- * @gw/gateway - Gateway Server for Gateway-Worker Framework
+ * @roomkit/gateway - Gateway Server for Gateway-Worker Framework
  * 
  * Creates a WebSocket gateway server that handles client connections
  * and routes messages to workers via Redis.
  * 
  * @example
  * ```typescript
- * import { createGateway } from '@gw/gateway';
+ * import { createGateway } from '@roomkit/gateway';
  * 
  * const gateway = await createGateway({
  *   redis: 'redis://localhost:6379',

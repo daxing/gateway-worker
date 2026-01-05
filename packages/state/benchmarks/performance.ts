@@ -341,7 +341,7 @@ function benchmarkMemoryUsage(config: typeof BENCHMARK_CONFIGS.small): void {
  */
 async function runBenchmarks() {
   console.log('╔════════════════════════════════════════════════════════════╗');
-  console.log('║       @gw/state Performance Benchmark Suite                ║');
+  console.log('║       @roomkit/state Performance Benchmark Suite                ║');
   console.log('╚════════════════════════════════════════════════════════════╝');
   
   // Small scale tests

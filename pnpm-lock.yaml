@@ -125,7 +125,7 @@ importers:
         specifier: ^8.18.3
         version: 8.18.3
     devDependencies:
-      '@gw/core':
+      '@roomkit/core':
         specifier: workspace:*
         version: link:../core
       '@types/ws':
@@ -152,7 +152,7 @@ importers:
 
   packages/gateway:
     dependencies:
-      '@gw/core':
+      '@roomkit/core':
         specifier: workspace:*
         version: link:../core
       '@nestjs/common':
@@ -253,10 +253,10 @@ importers:
 
   packages/worker:
     dependencies:
-      '@gw/core':
+      '@roomkit/core':
         specifier: workspace:*
         version: link:../core
-      '@gw/state':
+      '@roomkit/state':
         specifier: workspace:*
         version: link:../state
       '@nestjs/common':

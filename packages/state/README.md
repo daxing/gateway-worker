@@ -1,4 +1,4 @@
-# @gw/state
+# @roomkit/state
 
 High-performance state synchronization library inspired by Colyseus Schema.
 
@@ -18,7 +18,7 @@ High-performance state synchronization library inspired by Colyseus Schema.
 ## Installation
 
 ```bash
-pnpm add @gw/state
+pnpm add @roomkit/state
 ```
 
 ## Performance Benchmarks
@@ -38,7 +38,7 @@ pnpm add @gw/state
 ### Using Tracked Collections (Recommended)
 
 ```typescript
-import { State, Field, MapField, TrackedMap } from '@gw/state';
+import { State, Field, MapField, TrackedMap } from '@roomkit/state';
 
 class Player {
   @Field('string') name: string = '';
@@ -69,7 +69,7 @@ state.clearChanges();
 ### Direct Tracked Collections Usage
 
 ```typescript
-import { TrackedMap, TrackedArray, TrackedSet } from '@gw/state';
+import { TrackedMap, TrackedArray, TrackedSet } from '@roomkit/state';
 
 // TrackedMap
 const players = new TrackedMap<string, Player>();
@@ -96,7 +96,7 @@ tags.add('tag1');
 ### Client-side State Synchronization
 
 ```typescript
-import { StateDecoder } from '@gw/state/encoding';
+import { StateDecoder } from '@roomkit/state/encoding';
 
 class ClientGameState {
   players = new Map<string, any>();
@@ -191,7 +191,7 @@ Create a deep copy of the state.
 ### Compression Strategy
 
 ```typescript
-import { CompressionStrategy, StateEncoder } from '@gw/state';
+import { CompressionStrategy, StateEncoder } from '@roomkit/state';
 
 // Create custom compression strategy
 const compressionStrategy = new CompressionStrategy({
@@ -214,7 +214,7 @@ console.log(`Average saving: ${stats.averageSaving} bytes`);
 ### Batch Update Queue
 
 ```typescript
-import { BatchQueue } from '@gw/state';
+import { BatchQueue } from '@roomkit/state';
 
 const queue = new BatchQueue({
   maxWaitTime: 100,      // Flush every 100ms
@@ -254,7 +254,7 @@ import {
   State, Field, MapField,
   StateEncoder, StateDecoder,
   CompressionStrategy, BatchQueue
-} from '@gw/state';
+} from '@roomkit/state';
 
 class GameState extends State {
   @MapField(Player) players = new Map();

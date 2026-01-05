@@ -114,7 +114,7 @@ state.players.set('player1', new Player());
 ### 第一层：Schema 定义（开发者友好）
 
 ```typescript
-import { State, Field, MapField } from '@gw/state';
+import { State, Field, MapField } from '@roomkit/state';
 
 class Player {
   @Field('string') name: string = '';
@@ -388,8 +388,8 @@ export class StateEncoder {
 
 ```typescript
 // packages/worker/src/room/GameRoom.ts
-import { State } from '@gw/state';
-import { StateEncoder } from '@gw/state/encoding';
+import { State } from '@roomkit/state';
+import { StateEncoder } from '@roomkit/state/encoding';
 
 export abstract class GameRoom<TState extends State = State> {
   protected state: TState;
@@ -570,7 +570,7 @@ class BlackjackRoom extends GameRoom<BlackjackGameState> {
 ### 客户端
 
 ```typescript
-import { StateDecoder } from '@gw/client/state';
+import { StateDecoder } from '@roomkit/client/state';
 
 const decoder = new StateDecoder();
 
@@ -640,7 +640,7 @@ console.log('Delta size:', delta.length, 'bytes');
 
 ### Phase 1: 核心功能 (1-2 周)
 
-- [x] 创建 @gw/state 包
+- [x] 创建 @roomkit/state 包
 - [ ] 实现装饰器系统
 - [ ] 实现 State 基类
 - [ ] 实现变化追踪

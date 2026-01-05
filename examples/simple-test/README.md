@@ -77,10 +77,10 @@ pnpm run test:all
 
 ## 框架SDK设计理念
 
-### 后端开发者视角（@gw/worker）
+### 后端开发者视角（@roomkit/worker）
 
 ```typescript
-import { createWorker, GameRoom, ClientProxy, MessageId } from '@gw/worker';
+import { createWorker, GameRoom, ClientProxy, MessageId } from '@roomkit/worker';
 
 // 1. 定义房间类（只需实现业务逻辑）
 class MyRoom extends GameRoom<MyState> {
@@ -99,10 +99,10 @@ const worker = await createWorker({
 await worker.listen();
 ```
 
-### 前端开发者视角（@gw/client）
+### 前端开发者视角（@roomkit/client）
 
 ```typescript
-import { Client } from '@gw/client';
+import { Client } from '@roomkit/client';
 
 // 1. 创建客户端并连接
 const client = new Client('ws://localhost:18080/ws');
@@ -132,7 +132,7 @@ room.send(3001, { action: 'test' });
 └─────────────────────────────────────────────────────────────┘
                               ↓
 ┌─────────────────────────────────────────────────────────────┐
-│                     框架层 (@gw/worker, @gw/client)          │
+│                     框架层 (@roomkit/worker, @roomkit/client)          │
 │  - 连接管理                                                  │
 │  - 认证处理                                                  │
 │  - 房间生命周期                                              │
@@ -141,7 +141,7 @@ room.send(3001, { action: 'test' });
 └─────────────────────────────────────────────────────────────┘
                               ↓
 ┌─────────────────────────────────────────────────────────────┐
-│                     协议层 (@gw/core)                        │
+│                     协议层 (@roomkit/core)                        │
 │  - MessageId 定义                                           │
 │  - 消息格式                                                  │
 │  - Redis 键值规范                                            │

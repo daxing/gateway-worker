@@ -4,9 +4,9 @@
 
 ### 1. 客户端层（Client Layer）
 
-#### SDK (@gw/client)
+#### SDK (@roomkit/client)
 ```typescript
-import { Client } from '@gw/client';
+import { Client } from '@roomkit/client';
 
 const client = new Client('ws://localhost:27100');
 await client.auth('player_token');

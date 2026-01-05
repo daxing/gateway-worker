@@ -1,12 +1,12 @@
 /**
- * @gw/worker - Worker Server for Gateway-Worker Framework
+ * @roomkit/worker - Worker Server for Gateway-Worker Framework
  * 
  * Creates a game logic worker that handles room management
  * and game state, communicating with gateways via Redis.
  * 
  * @example
  * ```typescript
- * import { createWorker, GameRoom } from '@gw/worker';
+ * import { createWorker, GameRoom } from '@roomkit/worker';
  * 
  * class PokerRoom extends GameRoom {
  *   onCreate(options) { }

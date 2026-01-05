@@ -1,5 +1,5 @@
 {
-  "name": "@gw/admin-dashboard",
+  "name": "@roomkit/admin-dashboard",
   "version": "1.0.0",
   "description": "Gateway-Worker Admin Dashboard",
   "private": true,

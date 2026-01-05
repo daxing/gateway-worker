@@ -1,7 +1,7 @@
 /// <reference types="jest" />
 import { GameRoom } from '../../src/room/game-room';
 import { ClientProxy } from '../../src/room/client-proxy';
-import { PlayerInfo } from '@gw/core';
+import { PlayerInfo } from '@roomkit/core';
 
 /**
  * 用于测试的具体房间实现

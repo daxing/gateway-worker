@@ -1,13 +1,13 @@
-import { RoomStatus, PlayerInfo, RoomSnapshot, AuthContext, ServerError, MessageType } from '@gw/core';
+import { RoomStatus, PlayerInfo, RoomSnapshot, AuthContext, ServerError, MessageType } from '@roomkit/core';
 import { ClientProxy } from './client-proxy';
-import type { State, Patch, EncodedState } from '@gw/state';
+import type { State, Patch, EncodedState } from '@roomkit/state';
 
 /**
  * 状态编码配置
  * 参考 Colyseus 设计：使用二进制编码而非 JSON 切片
  */
 export interface StateEncodingOptions {
-  /** 是否使用二进制编码（默认 true，使用 @gw/state 的 encode 方法） */
+  /** 是否使用二进制编码（默认 true，使用 @roomkit/state 的 encode 方法） */
   useBinaryEncoding: boolean;
   /** 是否压缩大状态（默认 true） */
   compressLargeState: boolean;
@@ -22,12 +22,12 @@ const DEFAULT_ENCODING_OPTIONS: StateEncodingOptions = {
 };
 
 // 导出认证相关类型供子类使用
-export { AuthContext, ServerError } from '@gw/core';
+export { AuthContext, ServerError } from '@roomkit/core';
 
 /**
  * 游戏房间抽象基类
  * 类似 Colyseus 的 Room 设计
- * 支持 @gw/state 状态同步
+ * 支持 @roomkit/state 状态同步
  */
 export abstract class GameRoom<T = any> {
   readonly roomId: string;
@@ -326,7 +326,7 @@ export abstract class GameRoom<T = any> {
    * 发送完整状态给特定玩家
    * 
    * 参考 Colyseus 设计：
-   * 1. 优先使用二进制编码（@gw/state 的 encode 方法）
+   * 1. 优先使用二进制编码（@roomkit/state 的 encode 方法）
    * 2. 如果状态实现了 encode(true)，使用二进制格式
    * 3. 否则回退到 JSON 格式
    */
@@ -341,7 +341,7 @@ export abstract class GameRoom<T = any> {
     // 优先使用二进制编码（如果状态支持）
     if (this.stateEncodingOptions.useBinaryEncoding && typeof stateObj.encode === 'function') {
       try {
-        // 使用 @gw/state 的 encode(true) 获取二进制完整状态
+        // 使用 @roomkit/state 的 encode(true) 获取二进制完整状态
         const encoded: EncodedState = stateObj.encode(true, {
           compressionOptions: {
             forceCompress: this.stateEncodingOptions.compressLargeState,

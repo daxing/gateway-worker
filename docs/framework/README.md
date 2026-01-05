@@ -95,7 +95,7 @@ pnpm test:single
 
 ```typescript
 // 创建Worker
-import { createWorker } from '@gw/worker';
+import { createWorker } from '@roomkit/worker';
 import { MyGameRoom } from './my-game-room';
 
 const worker = await createWorker({
@@ -109,7 +109,7 @@ await worker.listen();
 
 ```typescript
 // 客户端连接
-import { Client } from '@gw/client';
+import { Client } from '@roomkit/client';
 
 const client = new Client('ws://localhost:27100');
 await client.auth('player_token');

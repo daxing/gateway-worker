@@ -88,11 +88,11 @@ pnpm prepublish:check
 
 | 包 | 当前版本 | 发布顺序 |
 |---|---|---|
-| @gw/core | 1.0.0 | 1 |
-| @gw/state | 1.0.0 | 2 |
-| @gw/client | 2.0.0 | 3 |
-| @gw/gateway | 1.0.0 | 4 |
-| @gw/worker | 1.0.0 | 5 |
+| @roomkit/core | 1.0.0 | 1 |
+| @roomkit/state | 1.0.0 | 2 |
+| @roomkit/client | 2.0.0 | 3 |
+| @roomkit/gateway | 1.0.0 | 4 |
+| @roomkit/worker | 1.0.0 | 5 |
 
 ## 🚀 发布流程
 
@@ -151,7 +151,7 @@ npm login
 ```
 
 2. **Organization 权限**
-- 创建 `@gw` organization 或使用自己的 scope
+- 创建 `@roomkit` organization 或使用自己的 scope
 - 确保有发布权限
 
 ### GitHub Actions 发布
@@ -176,23 +176,23 @@ npm login
 - [ ] 代码成功构建
 - [ ] 每个包都有 README.md
 - [ ] 已登录 NPM
-- [ ] 有权限发布到 @gw organization
+- [ ] 有权限发布到 @roomkit organization
 
 ## 🔍 发布后验证
 
 ```bash
 # 检查包是否成功发布
-npm view @gw/core
-npm view @gw/client
-npm view @gw/gateway
-npm view @gw/worker
-npm view @gw/state
+npm view @roomkit/core
+npm view @roomkit/client
+npm view @roomkit/gateway
+npm view @roomkit/worker
+npm view @roomkit/state
 
 # 测试安装
 mkdir test-install && cd test-install
 npm init -y
-npm install @gw/client @gw/core
-node -e "console.log(require('@gw/core'))"
+npm install @roomkit/client @roomkit/core
+node -e "console.log(require('@roomkit/core'))"
 ```
 
 ## 📝 NPM Scripts
@@ -260,7 +260,7 @@ pnpm publish:packages
 npm whoami
 
 # 检查权限
-npm access ls-collaborators @gw/core
+npm access ls-collaborators @roomkit/core
 ```
 
 ### 版本冲突

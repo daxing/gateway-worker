@@ -1,5 +1,5 @@
 {
-  "name": "@gw/core",
+  "name": "@roomkit/core",
   "version": "1.0.0",
   "description": "Core types and protocols for Gateway-Worker framework",
   "type": "module",

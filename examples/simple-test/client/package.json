@@ -13,8 +13,8 @@
     "test:all": "tsx run-all-tests.ts"
   },
   "dependencies": {
-    "@gw/client": "workspace:*",
-    "@gw/core": "workspace:*",
+    "@roomkit/client": "workspace:*",
+    "@roomkit/core": "workspace:*",
     "ioredis": "^5.3.2",
     "ws": "^8.18.3"
   },

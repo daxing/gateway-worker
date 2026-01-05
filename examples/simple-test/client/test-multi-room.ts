@@ -5,7 +5,7 @@
  * 场景：用户登录后进入 Lobby，然后进入游戏房间，同时接收两个房间的消息
  */
 
-import { Client } from '@gw/client';
+import { Client } from '@roomkit/client';
 import { 
   GATEWAY_URL, 
   log, 

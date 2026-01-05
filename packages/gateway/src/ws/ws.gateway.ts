@@ -1,6 +1,6 @@
 import { Logger, OnModuleInit, OnModuleDestroy, Inject } from '@nestjs/common';
 import { WebSocket, WebSocketServer } from 'ws';
-import { ClientMessage, MessageType, RedisChannels, RedisKeys } from '@gw/core';
+import { ClientMessage, MessageType, RedisChannels, RedisKeys } from '@roomkit/core';
 import { ConfigService } from '../config/config.service';
 import { ConnectionService } from '../connection/connection.service';
 import { RedisService } from '../redis/redis.service';

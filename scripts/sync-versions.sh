@@ -22,7 +22,7 @@ npm version $NEW_VERSION --no-git-tag-version --allow-same-version
 # 更新各个包
 PACKAGES=("core" "state" "client" "gateway" "worker")
 for pkg in "${PACKAGES[@]}"; do
-    echo "Updating @gw/$pkg..."
+    echo "Updating @roomkit/$pkg..."
     cd "packages/$pkg"
     npm version $NEW_VERSION --no-git-tag-version --allow-same-version
     cd ../..

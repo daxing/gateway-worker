@@ -80,7 +80,7 @@ PACKAGES=("core" "state" "client" "gateway" "worker")
 for pkg in "${PACKAGES[@]}"; do
     cd "packages/$pkg"
     npm version $NEW_VERSION --no-git-tag-version --allow-same-version
-    echo "  ✅ Updated @gw/$pkg to $NEW_VERSION"
+    echo "  ✅ Updated @roomkit/$pkg to $NEW_VERSION"
     cd ../..
 done
 
@@ -104,7 +104,7 @@ echo ""
 echo "⚠️  You are about to publish the following packages to npm:"
 echo ""
 for pkg in "${PACKAGES[@]}"; do
-    echo "  - @gw/$pkg@$NEW_VERSION"
+    echo "  - @roomkit/$pkg@$NEW_VERSION"
 done
 echo ""
 read -p "Continue with publishing? (yes/no): " confirm
@@ -129,14 +129,14 @@ declare -A PUBLISH_ORDER=(
 
 for order in $(echo ${!PUBLISH_ORDER[@]} | tr ' ' '\n' | sort -n); do
     pkg=${PUBLISH_ORDER[$order]}
-    echo "Publishing @gw/$pkg..."
+    echo "Publishing @roomkit/$pkg..."
     
     cd "packages/$pkg"
     
     if npm publish --access public; then
-        echo "  ✅ Published @gw/$pkg@$NEW_VERSION"
+        echo "  ✅ Published @roomkit/$pkg@$NEW_VERSION"
     else
-        echo "  ❌ Failed to publish @gw/$pkg"
+        echo "  ❌ Failed to publish @roomkit/$pkg"
         exit 1
     fi
     

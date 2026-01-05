@@ -3,7 +3,7 @@ import { ConfigService } from '../config/config.service';
 import { ConnectionService } from '../connection/connection.service';
 import { RedisService } from '../redis/redis.service';
 import { RateLimiterService } from '../ratelimit/rate-limiter.service';
-import { MessageType } from '@gw/core';
+import { MessageType } from '@roomkit/core';
 
 /**
  * Gateway Admin 服务

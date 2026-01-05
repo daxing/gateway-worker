@@ -1,4 +1,4 @@
-import { RedisChannels, WorkerToGatewayMessage, BroadcastMessage, MessageType } from '@gw/core';
+import { RedisChannels, WorkerToGatewayMessage, BroadcastMessage, MessageType } from '@roomkit/core';
 import { RedisService } from '../redis/redis.service';
 
 /**

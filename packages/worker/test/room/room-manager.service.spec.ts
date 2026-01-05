@@ -5,7 +5,7 @@ import { RedisService } from '../../src/redis/redis.service';
 import { RoomPersistenceService } from '../../src/room/room-persistence.service';
 import { GameRoom } from '../../src/room/game-room';
 import { ClientProxy } from '../../src/room/client-proxy';
-import { MessageType } from '@gw/core';
+import { MessageType } from '@roomkit/core';
 
 /**
  * 测试用房间实现

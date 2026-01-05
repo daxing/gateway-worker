@@ -18,7 +18,7 @@
 ┌─────────────────────────────────────────────────────────────────┐
 │                     框架层 (SDK提供)                            │
 │  ┌──────────────────────┐    ┌──────────────────────┐          │
-│  │ @gw/worker            │    │ @gw/client            │          │
+│  │ @roomkit/worker            │    │ @roomkit/client            │          │
 │  │ - GameRoom 基类        │    │ - Client              │          │
 │  │ - ClientProxy         │    │ - Room                │          │
 │  │ - createWorker()      │    │ - 消息路由             │          │
@@ -26,7 +26,7 @@
 └─────────────────────────────────────────────────────────────────┘
                               ↕
 ┌─────────────────────────────────────────────────────────────────┐
-│                     协议层 (@gw/core)                           │
+│                     协议层 (@roomkit/core)                           │
 │  - MessageId 定义 (1000-5999 保留)                              │
 │  - 消息格式规范                                                  │
 │  - Redis 键值规范                                                │
@@ -56,7 +56,7 @@
 
 ---
 
-## 后端 SDK (@gw/worker)
+## 后端 SDK (@roomkit/worker)
 
 ### 核心类
 
@@ -64,8 +64,8 @@
 房间基类，开发者需要继承实现业务逻辑。
 
 ```typescript
-import { GameRoom, ClientProxy } from '@gw/worker';
-import { MessageId } from '@gw/core';
+import { GameRoom, ClientProxy } from '@roomkit/worker';
+import { MessageId } from '@roomkit/core';
 
 // 定义状态类型
 interface MyGameState {
@@ -130,7 +130,7 @@ interface ClientProxy {
 ### 启动 Worker
 
 ```typescript
-import { createWorker } from '@gw/worker';
+import { createWorker } from '@roomkit/worker';
 import { MyGameRoom } from './my-game-room';
 
 const worker = await createWorker({
@@ -159,7 +159,7 @@ await worker.listen();
 
 ---
 
-## 前端 SDK (@gw/client)
+## 前端 SDK (@roomkit/client)
 
 ### 核心类
 
@@ -167,7 +167,7 @@ await worker.listen();
 主客户端类，管理连接和房间。
 
 ```typescript
-import { Client } from '@gw/client';
+import { Client } from '@roomkit/client';
 
 // 创建客户端
 const client = new Client('ws://localhost:27100/ws', {
@@ -218,7 +218,7 @@ await room.leave();
 ## 消息ID 规范
 
 ```typescript
-// @gw/core 中定义
+// @roomkit/core 中定义
 export enum MessageId {
   // 系统消息 1000-1999（框架保留）
   AUTH_REQ = 1001,

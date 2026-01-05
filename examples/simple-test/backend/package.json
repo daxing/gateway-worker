@@ -15,8 +15,8 @@
     "test:all": "tsx ../client/run-all-tests.ts"
   },
   "dependencies": {
-    "@gw/core": "workspace:*",
-    "@gw/worker": "workspace:*",
+    "@roomkit/core": "workspace:*",
+    "@roomkit/worker": "workspace:*",
     "dotenv": "^16.3.1"
   },
   "devDependencies": {

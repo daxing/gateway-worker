@@ -1,9 +1,9 @@
 /**
- * @gw/state - High-performance state synchronization library
+ * @roomkit/state - High-performance state synchronization library
  * 
  * @example
  * ```typescript
- * import { State, Field, MapField } from '@gw/state';
+ * import { State, Field, MapField } from '@roomkit/state';
  * 
  * class Player {
  *   @Field('string') name: string = '';

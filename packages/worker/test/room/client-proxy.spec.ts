@@ -1,7 +1,7 @@
 /// <reference types="jest" />
 import { ClientProxy } from '../../src/room/client-proxy';
 import { RedisService } from '../../src/redis/redis.service';
-import { RedisChannels } from '@gw/core';
+import { RedisChannels } from '@roomkit/core';
 
 describe('ClientProxy', () => {
   let clientProxy: ClientProxy;

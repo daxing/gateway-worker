@@ -15,8 +15,8 @@ module.exports = {
   coverageDirectory: './coverage',
   testEnvironment: 'node',
   moduleNameMapper: {
-    '^@gw/shared$': '<rootDir>/../shared/src',
-    '^@gw/shared/(.*)$': '<rootDir>/../shared/src/$1',
+    '^@roomkit/shared$': '<rootDir>/../shared/src',
+    '^@roomkit/shared/(.*)$': '<rootDir>/../shared/src/$1',
   },
   setupFilesAfterEnv: ['<rootDir>/test/setup.ts'],
   roots: ['<rootDir>/src', '<rootDir>/test'],

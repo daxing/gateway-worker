@@ -1,12 +1,12 @@
 /**
- * @gw/client - Client SDK for Gateway-Worker Framework
+ * @roomkit/client - Client SDK for Gateway-Worker Framework
  * 
  * A TypeScript client SDK inspired by Colyseus, providing an elegant API
  * for connecting to Gateway-Worker game servers.
  * 
  * @example
  * ```typescript
- * import { Client } from '@gw/client';
+ * import { Client } from '@roomkit/client';
  * 
  * // Create client
  * const client = new Client('ws://localhost:27100/ws');
@@ -57,7 +57,7 @@ export type {
 } from './types';
 
 // Re-export MessageId from core
-export { MessageId } from '@gw/core';
+export { MessageId } from '@roomkit/core';
 
 // Default export
 export { Client as default } from './Client';

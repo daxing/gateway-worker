@@ -553,7 +553,7 @@ const batch = {
 ### 客户端
 
 ```typescript
-import { Client } from '@gw/client';
+import { Client } from '@roomkit/client';
 
 const client = new Client('ws://localhost:27100');
 

@@ -1,5 +1,5 @@
 {
-  "name": "@gw/state",
+  "name": "@roomkit/state",
   "version": "1.0.0",
   "description": "High-performance state synchronization library inspired by Colyseus Schema",
   "type": "module",

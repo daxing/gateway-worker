@@ -3,7 +3,7 @@
  * 提供统一的测试辅助函数
  */
 
-import { Client } from '@gw/client';
+import { Client } from '@roomkit/client';
 
 // 测试消息类型（与后端一致）- 使用字符串格式
 export const TestMessageType = {

@@ -1,7 +1,7 @@
 import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
 import Redis from 'ioredis';
 import { ConfigService } from '../config/config.service';
-import { RedisChannels, RedisKeys } from '@gw/core';
+import { RedisChannels, RedisKeys } from '@roomkit/core';
 
 @Injectable()
 export class RedisService implements OnModuleInit, OnModuleDestroy {

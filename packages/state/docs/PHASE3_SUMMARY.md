@@ -221,7 +221,7 @@ interface EncodedState {
 
 ### 智能压缩
 ```typescript
-import { CompressionStrategy } from '@gw/state';
+import { CompressionStrategy } from '@roomkit/state';
 
 // 创建自定义策略
 const strategy = new CompressionStrategy({
@@ -242,7 +242,7 @@ console.log(`Compression rate: ${stats.compressionRate * 100}%`);
 
 ### 批量更新队列
 ```typescript
-import { BatchQueue } from '@gw/state';
+import { BatchQueue } from '@roomkit/state';
 
 const queue = new BatchQueue({
   maxWaitTime: 50,      // 50ms 窗口
@@ -266,7 +266,7 @@ queue.forceFlush();
 
 ### 完整集成示例
 ```typescript
-import { State, Field, MapField, StateEncoder, CompressionStrategy, BatchQueue } from '@gw/state';
+import { State, Field, MapField, StateEncoder, CompressionStrategy, BatchQueue } from '@roomkit/state';
 
 class GameState extends State {
   @MapField(Player) players = new Map();
@@ -316,7 +316,7 @@ setInterval(() => {
 **节省**: 相比 JSON，MessagePack + 压缩可以节省 75-85% 的带宽
 
 ### 与 Colyseus 对比
-| 特性 | @gw/state | Colyseus Schema |
+| 特性 | @roomkit/state | Colyseus Schema |
 |------|-----------|-----------------|
 | 编码方式 | MessagePack | 自定义二进制 |
 | 压缩 | 智能自适应 | 无内置压缩 |

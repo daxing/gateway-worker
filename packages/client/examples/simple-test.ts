@@ -1,5 +1,5 @@
 /**
- * Simple Test Client for @gw/client SDK
+ * Simple Test Client for @roomkit/client SDK
  * 
  * This is a basic example showing how to use the SDK to connect,
  * authenticate, and interact with a room.

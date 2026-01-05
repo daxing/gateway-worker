@@ -1,5 +1,5 @@
 /**
- * Blackjack Game Client using @gw/client SDK
+ * Blackjack Game Client using @roomkit/client SDK
  * 
  * A complete example showing how to build a game client using the SDK.
  */

@@ -5,7 +5,7 @@
  */
 
 import 'dotenv/config';
-import { createWorker } from '@gw/worker';
+import { createWorker } from '@roomkit/worker';
 import { TestRoom } from './test-room.js';
 import { EchoRoomWithPersistence } from './echo-room-with-persistence.js';
 

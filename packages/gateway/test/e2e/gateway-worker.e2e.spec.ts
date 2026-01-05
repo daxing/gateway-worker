@@ -14,7 +14,7 @@ import { INestApplication } from '@nestjs/common';
 import WebSocket from 'ws';
 import Redis from 'ioredis';
 import { GatewayModule } from '../../src/gateway.module';
-import { MessageId } from '@gw/core';
+import { MessageId } from '@roomkit/core';
 
 // 模拟Worker服务
 class MockWorkerService {

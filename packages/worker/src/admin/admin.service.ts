@@ -4,7 +4,7 @@ import { RedisService } from '../redis/redis.service';
 import { RoomManagerService } from '../room/room-manager.service';
 import { CircuitBreakerService } from '../circuit-breaker/circuit-breaker.service';
 import { RoomMigrationService } from '../migration/room-migration.service';
-import { RoomSnapshot, RoomMigrationRequest } from '@gw/core';
+import { RoomSnapshot, RoomMigrationRequest } from '@roomkit/core';
 
 /**
  * Worker Admin 服务

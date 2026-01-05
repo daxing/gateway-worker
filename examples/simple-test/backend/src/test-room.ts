@@ -7,8 +7,8 @@
  * 3. 覆盖核心功能 - 消息收发、状态同步、玩家管理
  */
 
-import { GameRoom, ClientProxy } from '@gw/worker';
-import { MessageType } from '@gw/core';
+import { GameRoom, ClientProxy } from '@roomkit/worker';
+import { MessageType } from '@roomkit/core';
 import {
   TestMessageType,
   TestRoomState,

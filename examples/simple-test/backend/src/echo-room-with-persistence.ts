@@ -1,6 +1,6 @@
-import { GameRoom } from '@gw/worker';
-import { ClientProxy } from '@gw/worker';
-import { MessageType } from '@gw/core';
+import { GameRoom } from '@roomkit/worker';
+import { ClientProxy } from '@roomkit/worker';
+import { MessageType } from '@roomkit/core';
 
 /**
  * Echo 房间（带持久化测试）

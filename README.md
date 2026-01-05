@@ -328,13 +328,13 @@ export enum MessageId {
 pnpm test
 
 # 运行Gateway测试
-pnpm --filter @gw/gateway test
+pnpm --filter @roomkit/gateway test
 
 # 运行Worker测试
-pnpm --filter @gw/worker test
+pnpm --filter @roomkit/worker test
 
 # 运行端到端测试
-pnpm --filter @gw/gateway test e2e
+pnpm --filter @roomkit/gateway test e2e
 ```
 
 ### 负载测试

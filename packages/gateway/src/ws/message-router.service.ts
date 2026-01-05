@@ -14,7 +14,7 @@ import {
   Connection,
   ReconnectRequest,
   ReconnectResponse,
-} from '@gw/core';
+} from '@roomkit/core';
 import { ConfigService } from '../config/config.service';
 import { RedisService } from '../redis/redis.service';
 import { ConnectionService } from '../connection/connection.service';

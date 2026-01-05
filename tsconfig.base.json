@@ -16,8 +16,8 @@
     "moduleResolution": "node",
     "baseUrl": ".",
     "paths": {
-      "@gw/shared": ["packages/shared/dist"],
-      "@gw/shared/*": ["packages/shared/dist/*"]
+      "@roomkit/shared": ["packages/shared/dist"],
+      "@roomkit/shared/*": ["packages/shared/dist/*"]
     }
   },
   "exclude": ["node_modules", "dist"]

@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { RedisService } from '../redis/redis.service';
-import { RedisKeys, UserSession } from '@gw/core';
+import { RedisKeys, UserSession } from '@roomkit/core';
 import { v4 as uuid } from 'uuid';
 
 /**

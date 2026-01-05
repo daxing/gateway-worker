@@ -3,7 +3,7 @@
  * 类似 Colyseus 的 Room API
  */
 
-import { MessageId, MessageType } from '@gw/core';
+import { MessageId, MessageType } from '@roomkit/core';
 import type { Client } from './Client.js';
 
 export interface RoomOptions {
@@ -115,7 +115,7 @@ export class Room<State = any> {
   
   /**
    * 监听二进制状态数据
-   * 当服务端使用 @gw/state 的二进制编码时触发
+   * 当服务端使用 @roomkit/state 的二进制编码时触发
    * 
    * @example
    * ```typescript
@@ -238,7 +238,7 @@ export class Room<State = any> {
     if (isStateFull) {
       // 支持二进制编码和 JSON 两种格式
       if (payload.binary && payload.data) {
-        // 二进制编码格式（来自 @gw/state encode）
+        // 二进制编码格式（来自 @roomkit/state encode）
         this.triggerEvent('binaryState', {
           data: new Uint8Array(payload.data),
           compressed: payload.compressed,

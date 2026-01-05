@@ -3,7 +3,7 @@
  * 类似 Colyseus 的 Client API
  */
 
-import { MessageId, MessageType } from '@gw/core';
+import { MessageId, MessageType } from '@roomkit/core';
 import { Room, RoomOptions } from './Room.js';
 import type {
   WsMessage,
@@ -34,7 +34,7 @@ async function initWS(): Promise<void> {
       WS = wsModule.default as any;
     } catch (e) {
       throw new Error(
-        '@gw/client requires "ws" package in Node.js environment. Install it with: npm install ws'
+        '@roomkit/client requires "ws" package in Node.js environment. Install it with: npm install ws'
       );
     }
   }
@@ -81,7 +81,7 @@ const DEFAULT_OPTIONS: Required<ClientOptions> = {
  * 
  * @example
  * ```typescript
- * import { Client } from '@gw/client';
+ * import { Client } from '@roomkit/client';
  * 
  * const client = new Client('ws://localhost:27100/ws');
  * 

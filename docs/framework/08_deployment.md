@@ -290,8 +290,8 @@ COPY packages/core ./packages/core
 COPY packages/gateway ./packages/gateway
 
 # 构建
-RUN pnpm --filter @gw/core build
-RUN pnpm --filter @gw/gateway build
+RUN pnpm --filter @roomkit/core build
+RUN pnpm --filter @roomkit/gateway build
 
 WORKDIR /app/packages/gateway
 
@@ -318,8 +318,8 @@ RUN pnpm install --frozen-lockfile
 COPY packages/core ./packages/core
 COPY packages/worker ./packages/worker
 
-RUN pnpm --filter @gw/core build
-RUN pnpm --filter @gw/worker build
+RUN pnpm --filter @roomkit/core build
+RUN pnpm --filter @roomkit/worker build
 
 WORKDIR /app/packages/worker
 

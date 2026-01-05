@@ -36,35 +36,35 @@ jobs:
       - name: Build all packages
         run: pnpm build
 
-      - name: Publish @gw/core
+      - name: Publish @roomkit/core
         run: |
           cd packages/core
           pnpm publish --access public --no-git-checks
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
-      - name: Publish @gw/state
+      - name: Publish @roomkit/state
         run: |
           cd packages/state
           pnpm publish --access public --no-git-checks
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
-      - name: Publish @gw/client
+      - name: Publish @roomkit/client
         run: |
           cd packages/client
           pnpm publish --access public --no-git-checks
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
-      - name: Publish @gw/gateway
+      - name: Publish @roomkit/gateway
         run: |
           cd packages/gateway
           pnpm publish --access public --no-git-checks
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
-      - name: Publish @gw/worker
+      - name: Publish @roomkit/worker
         run: |
           cd packages/worker
           pnpm publish --access public --no-git-checks

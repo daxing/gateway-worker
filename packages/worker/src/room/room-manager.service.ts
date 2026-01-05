@@ -8,7 +8,7 @@ import {
   RoomSnapshot,
   AuthContext,
   ServerError,
-} from '@gw/core';
+} from '@roomkit/core';
 import { ConfigService } from '../config/config.service';
 import { RedisService } from '../redis/redis.service';
 import { GameRoom } from './game-room';

@@ -1,4 +1,4 @@
-# @gw/client
+# @roomkit/client
 
 Client SDK for Gateway-Worker Framework - A TypeScript SDK inspired by Colyseus.
 
@@ -15,7 +15,7 @@ Client SDK for Gateway-Worker Framework - A TypeScript SDK inspired by Colyseus.
 ## Installation
 
 ```bash
-pnpm add @gw/client
+pnpm add @roomkit/client
 ```
 
 ## Quick Start
@@ -23,7 +23,7 @@ pnpm add @gw/client
 ### 1. Create a Client
 
 ```typescript
-import { Client } from '@gw/client';
+import { Client } from '@roomkit/client';
 
 const client = new Client('ws://localhost:27100/ws', {
   autoReconnect: true,
@@ -184,7 +184,7 @@ Leave the room.
 ### Basic Game Client
 
 ```typescript
-import { Client } from '@gw/client';
+import { Client } from '@roomkit/client';
 
 class GameClient {
   private client: Client;
@@ -263,7 +263,7 @@ room.onStateChange((state) => {
 ### Custom Message IDs
 
 ```typescript
-import { MessageId } from '@gw/client';
+import { MessageId } from '@roomkit/client';
 
 // Use predefined message IDs
 room.send(MessageId.PLAYER_READY, { ready: true });

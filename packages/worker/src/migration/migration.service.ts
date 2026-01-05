@@ -8,7 +8,7 @@ import {
   RoomMigrationResult,
   MigrationStatus,
   MessageType,
-} from '@gw/core';
+} from '@roomkit/core';
 
 /**
  * 房间迁移服务

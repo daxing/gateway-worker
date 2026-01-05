@@ -7,7 +7,7 @@
  * 3. 验证持久化是否工作
  */
 
-import { Client } from '@gw/client';
+import { Client } from '@roomkit/client';
 import Redis from 'ioredis';
 
 const GATEWAY_URL = process.env.GATEWAY_URL || 'ws://localhost:27100';

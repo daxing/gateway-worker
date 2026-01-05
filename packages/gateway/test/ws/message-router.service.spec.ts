@@ -3,7 +3,7 @@ import { MessageRouterService } from '../../src/ws/message-router.service';
 import { ConfigService } from '../../src/config/config.service';
 import { RedisService } from '../../src/redis/redis.service';
 import { ConnectionService } from '../../src/connection/connection.service';
-import { MessageType, Connection } from '@gw/core';
+import { MessageType, Connection } from '@roomkit/core';
 
 describe('MessageRouterService', () => {
   let service: MessageRouterService;
