@@ -51,13 +51,19 @@ fi
 # 检查 5: 包版本一致性
 echo ""
 echo "5. Checking package versions..."
-VERSIONS=$(find packages -name "package.json" -exec jq -r '.version' {} \; | sort -u)
+VERSIONS=$(find packages -name "package.json" ! -path "*/node_modules/*" -exec jq -r '.version' {} \; | sort -u | grep -v '^$')
 VERSION_COUNT=$(echo "$VERSIONS" | wc -l)
 
 if [ $VERSION_COUNT -eq 1 ]; then
     echo "   ✅ All packages have the same version: $VERSIONS"
 else
     echo "   ❌ Packages have different versions:"
+    for pkg in packages/*/package.json; do
+        VERSION=$(jq -r '.version' "$pkg")
+        echo "      $(basename $(dirname $pkg)): $VERSION"
+    done
+    FAILED=1
+fi
     for pkg in packages/*/package.json; do
         VERSION=$(jq -r '.version' "$pkg")
         echo "      $(basename $(dirname $pkg)): $VERSION"
