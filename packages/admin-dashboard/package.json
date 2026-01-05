@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "Gateway-Worker Admin Dashboard",
   "private": true,
+  "license": "MIT",
   "scripts": {
     "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
     "dev:server": "tsx watch server/index.ts",

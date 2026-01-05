@@ -1,6 +1,6 @@
 import { RoomStatus, PlayerInfo, RoomSnapshot, AuthContext, ServerError, MessageType } from '@roomkit/core';
 import { ClientProxy } from './client-proxy';
-import type { State, Patch, EncodedState } from '@roomkit/state';
+import type { Patch, EncodedState } from '@roomkit/state';
 
 /**
  * 状态编码配置
