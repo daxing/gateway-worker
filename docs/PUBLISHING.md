@@ -205,5 +205,5 @@ pnpm publish:packages
 
 ## 联系与支持
 
-- GitHub Issues: https://github.com/yourusername/gateway-worker/issues
+- GitHub Issues: https://github.com/daxing/gateway-worker/issues
 - NPM Organization: https://www.npmjs.com/org/gw

@@ -222,7 +222,7 @@ pnpm publish:packages
 ### 首次发布准备
 
 1. **更新仓库 URL**
-   - 在所有 package.json 中将 `yourusername` 替换为实际用户名
+   - 在所有 package.json 中将 `daxing` 替换为实际用户名
 
 2. **创建 NPM Organization**
    - 访问 https://www.npmjs.com/

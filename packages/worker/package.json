@@ -53,13 +53,13 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/yourusername/gateway-worker.git",
+    "url": "https://github.com/daxing/gateway-worker.git",
     "directory": "packages/worker"
   },
   "bugs": {
-    "url": "https://github.com/yourusername/gateway-worker/issues"
+    "url": "https://github.com/daxing/gateway-worker/issues"
   },
-  "homepage": "https://github.com/yourusername/gateway-worker#readme",
+  "homepage": "https://github.com/daxing/gateway-worker#readme",
   "bin": {
     "gw-worker": "./dist/main.js"
   },
