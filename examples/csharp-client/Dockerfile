@@ -1,12 +1,12 @@
 FROM mcr.microsoft.com/dotnet/sdk:7.0 AS build
 WORKDIR /src
 
-# copy csproj and restore
+# copy project files
 COPY roomkit-client.csproj ./
 RUN dotnet restore
 
-# copy source
-COPY Program.cs ./
+# copy source files
+COPY *.cs ./
 
 # publish
 RUN dotnet publish -c Release -o /app/publish

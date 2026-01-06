@@ -1,8 +1,10 @@
 using System;
 using System.Net.WebSockets;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using RoomKit;
 
 class Program
 {
@@ -12,10 +14,10 @@ class Program
         using var ws = new ClientWebSocket();
         Console.WriteLine($"Connecting to {uri}...");
         await ws.ConnectAsync(uri, CancellationToken.None);
-        Console.WriteLine("Connected.");
+        Console.WriteLine("✓ Connected.");
 
         var cts = new CancellationTokenSource();
-        var authTcs = new TaskCompletionSource<bool>();
+        var authTcs = new TaskCompletionSource<AuthResponse>();
 
         // 接收循环
         var receiveTask = Task.Run(async () =>
@@ -31,58 +33,103 @@ class Program
                         Console.WriteLine("Server closed connection");
                         break;
                     }
-                    var msg = Encoding.UTF8.GetString(buf, 0, res.Count);
-                    Console.WriteLine("RECV: " + msg);
+                    var msgText = Encoding.UTF8.GetString(buf, 0, res.Count);
+                    Console.WriteLine($"← RECV: {msgText}");
 
-                    // 检查鉴权成功
-                    if (msg.Contains("\"msgType\":\"gw:auth:ok\"") || msg.Contains("\"msgType\":\"gw:auth_ok\""))
+                    // 解析消息
+                    var msg = JsonSerializer.Deserialize<WsMessage>(msgText);
+                    if (msg?.MsgType == MessageType.AUTH)
                     {
-                        authTcs.TrySetResult(true);
+                        // 认证响应
+                        var payload = JsonSerializer.Deserialize<AuthResponse>(
+                            JsonSerializer.Serialize(msg.Payload));
+                        if (payload != null)
+                        {
+                            authTcs.TrySetResult(payload);
+                        }
+                    }
+                    else if (msg?.MsgType == MessageType.STATE_FULL)
+                    {
+                        Console.WriteLine("  ✓ Received full state update");
+                    }
+                    else if (msg?.MsgType == MessageType.ROOM_MESSAGE)
+                    {
+                        Console.WriteLine("  ✓ Received room message");
                     }
                 }
                 catch (OperationCanceledException) { break; }
                 catch (Exception ex)
                 {
-                    Console.WriteLine("Receive error: " + ex.Message);
+                    Console.WriteLine($"Receive error: {ex.Message}");
                     break;
                 }
             }
         }, cts.Token);
 
-        // 发送 JSON 的 helper
-        async Task SendJson(object obj)
+        // 发送 JSON 消息
+        async Task SendMessage(string msgType, object payload, string? reqId = null)
         {
-            var json = System.Text.Json.JsonSerializer.Serialize(obj);
+            var message = new WsMessage
+            {
+                MsgType = msgType,
+                Payload = payload,
+                ReqId = reqId
+            };
+            var json = JsonSerializer.Serialize(message);
             var bytes = Encoding.UTF8.GetBytes(json);
             try
             {
                 await ws.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, CancellationToken.None);
-                Console.WriteLine("SENT: " + json);
+                Console.WriteLine($"→ SENT: {msgType}");
             }
             catch (Exception ex)
             {
-                Console.WriteLine("Send error: " + ex.Message);
+                Console.WriteLine($"Send error: {ex.Message}");
             }
         }
 
-        // 发送鉴权（需要一个非空 token）
-        var reqId = Guid.NewGuid().ToString();
+        // 1. 认证
+        Console.WriteLine("\n[1/3] Authenticating...");
+        var authReqId = Guid.NewGuid().ToString();
         var token = "csharp-" + Guid.NewGuid().ToString().Substring(0, 8);
-        await SendJson(new { msgType = "gw:auth", payload = new { token }, reqId });
+        await SendMessage(MessageType.AUTH, new { token }, authReqId);
 
-        // 等待鉴权结果（超时 3s）
+        // 等待认证结果
         var authTask = authTcs.Task;
         var finished = await Task.WhenAny(authTask, Task.Delay(3000));
         if (finished != authTask)
         {
-            Console.WriteLine("Auth timeout or failed, continuing anyway");
+            Console.WriteLine("✗ Auth timeout");
+            cts.Cancel();
+            return;
         }
 
-        // 加入或创建房间（使用 chat 示例的 gameType）
-        var joinReqId = Guid.NewGuid().ToString();
-        await SendJson(new { msgType = "gw:room:join-or-create", payload = new { roomId = "room-1", gameType = "game" }, reqId = joinReqId });
+        var authResult = await authTask;
+        if (!authResult.Success)
+        {
+            Console.WriteLine($"✗ Auth failed: {authResult.Error}");
+            cts.Cancel();
+            return;
+        }
+        Console.WriteLine($"✓ Authenticated as: {authResult.UserId}");
 
-        // 周期性 ping（应用层）
+        // 2. 加入或创建房间
+        Console.WriteLine("\n[2/3] Joining room...");
+        var joinReqId = Guid.NewGuid().ToString();
+        await SendMessage(
+            MessageType.ROOM_JOIN_OR_CREATE,
+            new { roomId = "demo-room", gameType = "game" },
+            joinReqId
+        );
+
+        // 等待一下让房间加入完成
+        await Task.Delay(500);
+        Console.WriteLine("✓ Room joined (demo-room)");
+
+        // 3. 发送游戏消息
+        Console.WriteLine("\n[3/3] Sending game messages...");
+        
+        // 心跳任务
         var pingTask = Task.Run(async () =>
         {
             try
@@ -90,37 +137,55 @@ class Program
                 while (!cts.IsCancellationRequested && ws.State == WebSocketState.Open)
                 {
                     await Task.Delay(TimeSpan.FromSeconds(5), cts.Token);
-                    var ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                    await SendJson(new { msgType = "gw:heartbeat", payload = new { timestamp = ts } });
+                    await SendMessage(MessageType.HEARTBEAT, new { 
+                        timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() 
+                    });
                 }
             }
-            catch (OperationCanceledException) { /* cancelled */ }
+            catch (OperationCanceledException) { }
         }, cts.Token);
 
-        // 周期性发送游戏动作（move/attack）
+        // 游戏动作任务
         var actionTask = Task.Run(async () =>
         {
             var rnd = new Random();
             try
             {
-                while (!cts.IsCancellationRequested && ws.State == WebSocketState.Open)
+                for (int i = 0; i < 5 && !cts.IsCancellationRequested; i++)
                 {
                     await Task.Delay(TimeSpan.FromSeconds(2), cts.Token);
+                    
+                    // 发送 move 消息
                     var x = rnd.Next(0, 1000);
                     var y = rnd.Next(0, 1000);
-                    await SendJson(new { msgType = "move", payload = new { x = x, y = y } });
+                    await SendMessage("move", new { x, y });
+                    Console.WriteLine($"  → Sent move: ({x}, {y})");
+                    
                     await Task.Delay(1000, cts.Token);
-                    await SendJson(new { msgType = "attack", payload = new { targetId = "some-target-id" } });
+                    
+                    // 发送 attack 消息
+                    await SendMessage("attack", new { targetId = "enemy-" + rnd.Next(1, 5) });
+                    Console.WriteLine($"  → Sent attack");
                 }
             }
-            catch (OperationCanceledException) { /* cancelled */ }
+            catch (OperationCanceledException) { }
         }, cts.Token);
 
-        // 运行指定时间后停止（容器外运行时可以删掉）
-        await Task.Delay(TimeSpan.FromSeconds(12));
+        // 等待动作完成
+        await actionTask;
+        
+        Console.WriteLine("\n✓ Demo completed!");
+        await Task.Delay(1000);
+        
+        // 清理
         cts.Cancel();
-
-        try { if (ws.State == WebSocketState.Open) await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "bye", CancellationToken.None); } catch { }
-        await Task.WhenAll(new[] { receiveTask, pingTask, actionTask });
+        try 
+        { 
+            if (ws.State == WebSocketState.Open) 
+                await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "Demo completed", CancellationToken.None); 
+        } 
+        catch { }
+        
+        await Task.WhenAll(receiveTask, pingTask);
     }
 }
