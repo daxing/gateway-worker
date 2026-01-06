@@ -13,3 +13,13 @@ GATEWAY_WS=ws://localhost:27100 dotnet run --project examples/csharp-client
 ```
 
 Note: The exact message envelope may need adjusting to match your Gateway's expected protocol. The sample sends JSON messages with `action`/`type`/`payload` fields — update accordingly to match RoomKit gateway format used by `examples/simple-chat`.
+
+Docker (no local dotnet required):
+
+```bash
+# Build image
+docker build -t roomkit-csharp-client:latest examples/csharp-client
+
+# Run container using host network so it can reach ws://localhost:27100
+docker run --rm --network host roomkit-csharp-client:latest
+```
