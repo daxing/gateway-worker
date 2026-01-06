@@ -3,7 +3,7 @@
  * 类似 Colyseus 的 Client API
  */
 
-import { MessageId, MessageType } from '@roomkit/core';
+import { MessageType } from '@roomkit/core';
 import { Room, RoomOptions } from './Room.js';
 import type {
   WsMessage,
@@ -78,26 +78,38 @@ const DEFAULT_OPTIONS: Required<ClientOptions> = {
 
 /**
  * Client 类 - Gateway-Worker 框架的客户端
- * 
+ *
  * @example
  * ```typescript
  * import { Client } from '@roomkit/client';
- * 
+ *
+ * // 定义你的游戏状态类型
+ * interface PokerGameState {
+ *   pot: number;
+ *   players: Array<{
+ *     id: string;
+ *     chips: number;
+ *     cards: string[];
+ *   }>;
+ *   phase: 'waiting' | 'betting' | 'showdown';
+ * }
+ *
  * const client = new Client('ws://localhost:27100/ws');
- * 
+ *
  * // 连接并认证
  * await client.auth('my-token');
- * 
- * // 加入或创建房间
- * const room = await client.joinOrCreate<MyGameState>('poker', {
+ *
+ * // 加入或创建房间，指定状态类型
+ * const room = await client.joinOrCreate<PokerGameState>('poker', {
  *   maxPlayers: 6
  * });
- * 
- * // 监听状态变化
+ *
+ * // 监听状态变化 - state 自动推断为 PokerGameState
  * room.onStateChange((state) => {
- *   console.log('State:', state);
+ *   console.log('Pot:', state.pot);
+ *   console.log('Phase:', state.phase);
  * });
- * 
+ *
  * // 发送消息
  * room.send('player_action', { action: 'fold' });
  * ```
@@ -248,10 +260,11 @@ export class Client {
   
   /**
    * 创建房间
+   * @template State - 房间状态类型
    * 
    * 注意：Room 对象会先注册再发送请求，确保能接收到 STATE_FULL 消息
    */
-  async create<State = any>(
+  async create<State = unknown>(
     roomName: string, 
     options: RoomOptions = {}
   ): Promise<Room<State>> {
@@ -307,10 +320,11 @@ export class Client {
   
   /**
    * 加入房间
+   * @template State - 房间状态类型
    * 
    * 注意：Room 对象会先注册再发送请求，确保能接收到 STATE_FULL 消息
    */
-  async join<State = any>(
+  async join<State = unknown>(
     roomId: string, 
     options: RoomOptions = {}
   ): Promise<Room<State>> {
@@ -357,10 +371,28 @@ export class Client {
   
   /**
    * 加入或创建房间（推荐使用）
+   * @template State - 房间状态类型
    * 
    * 注意：Room 对象会先注册再发送请求，确保能接收到 STATE_FULL 消息
+   *
+   * @example
+   * ```typescript
+   * // 定义状态类型
+   * interface MyGameState {
+   *   score: number;
+   *   players: string[];
+   * }
+   *
+   * // 指定类型参数
+   * const room = await client.joinOrCreate<MyGameState>('myGame', {});
+   *
+   * // 现在 state 会被推断为 MyGameState
+   * room.onStateChange((state) => {
+   *   console.log(state.score, state.players);
+   * });
+   * ```
    */
-  async joinOrCreate<State = any>(
+  async joinOrCreate<State = unknown>(
     roomName: string, 
     options: RoomOptions = {}
   ): Promise<Room<State>> {
@@ -416,8 +448,9 @@ export class Client {
   
   /**
    * 根据条件加入房间
+   * @template State - 房间状态类型
    */
-  async joinBy<State = any>(
+  async joinBy<State = unknown>(
     roomName: string, 
     criteria: Record<string, unknown> = {}
   ): Promise<Room<State>> {
@@ -438,8 +471,9 @@ export class Client {
   
   /**
    * 重新连接到房间（断线重连）
+   * @template State - 房间状态类型
    */
-  async reconnect<State = any>(
+  async reconnect<State = unknown>(
     roomId: string, 
     sessionId: string
   ): Promise<Room<State>> {
@@ -531,11 +565,12 @@ export class Client {
   
   /**
    * 发送请求并等待响应
+   * @template T - 响应数据类型
    * @param msgIdOrType 消息ID（数字）或消息类型（字符串）
    * @param payload 消息内容
    * @param roomId 目标房间ID（多房间模式必须指定）
    */
-  request<T>(msgIdOrType: number | string, payload: unknown = {}, roomId?: string): Promise<T> {
+  async request<T = unknown>(msgIdOrType: number | string, payload?: unknown, roomId?: string): Promise<T> {
     return new Promise((resolve, reject) => {
       if (!this.ws || this.ws.readyState !== 1) { // 1 = OPEN
         reject(new Error('Not connected'));
@@ -635,13 +670,13 @@ export class Client {
         }
       }
       
-      // 处理心跳（支持两种格式）
-      if (msgType === MessageType.MSG_HEARTBEAT || msgId === MessageId.HEARTBEAT) {
+      // 处理心跳
+      if (msgType === MessageType.MSG_HEARTBEAT) {
         this.send(MessageType.MSG_HEARTBEAT_ACK, {});
         return;
       }
       
-      if (msgType === MessageType.MSG_HEARTBEAT_ACK || msgId === MessageId.HEARTBEAT_ACK) {
+      if (msgType === MessageType.MSG_HEARTBEAT_ACK) {
         return;
       }
       
@@ -657,17 +692,8 @@ export class Client {
    * 检查是否为响应消息
    */
   private isResponseMessage(msgId: number): boolean {
-    // 响应消息ID通常是请求ID+1
-    // 例如: AUTH_REQ(1001) -> AUTH_RES(1002)
-    const responseMsgIds = [
-      MessageId.AUTH_RES,
-      MessageId.CREATE_ROOM_RES,
-      MessageId.JOIN_ROOM_RES,
-      MessageId.JOIN_OR_CREATE_RES,
-      MessageId.LEAVE_ROOM_RES,
-      MessageId.ROOM_LIST_RES,
-    ];
-    return responseMsgIds.includes(msgId);
+    // MessageId 已废弃，始终返回 false
+    return false;
   }
   
   private routeToRoom(msgType: string | undefined, msgId: number | undefined, payload: any): void {
@@ -693,15 +719,8 @@ export class Client {
         MessageType.MSG_PLAYER_JOINED,
         MessageType.MSG_PLAYER_LEFT,
       ];
-      const broadcastMsgIds: number[] = [
-        MessageId.STATE_FULL,
-        MessageId.STATE_DELTA,
-        MessageId.PLAYER_JOINED,
-        MessageId.PLAYER_LEFT,
-      ];
       
-      const shouldBroadcast = (msgType && broadcastTypes.includes(msgType)) ||
-                               (msgId && broadcastMsgIds.includes(msgId));
+      const shouldBroadcast = msgType && broadcastTypes.includes(msgType);
       
       if (shouldBroadcast) {
         this._rooms.forEach(room => {
@@ -759,7 +778,7 @@ export class Client {
     
     this.heartbeatTimer = setInterval(() => {
       if (this.ws && this.ws.readyState === 1) { // 1 = OPEN
-        this.send(MessageId.HEARTBEAT, { timestamp: Date.now() });
+        this.send(MessageType.MSG_HEARTBEAT, { timestamp: Date.now() });
       }
     }, this.options.heartbeatInterval);
   }

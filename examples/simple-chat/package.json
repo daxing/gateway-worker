@@ -1,0 +1,32 @@
+{
+  "name": "simple-chat-example",
+  "version": "1.0.0",
+  "description": "Simple chat example using @roomkit framework",
+  "private": true,
+  "scripts": {
+    "build": "tsc",
+    "dev:gateway": "tsc && node dist/gateway.js",
+    "dev:worker": "tsc && node dist/worker.js",
+    "dev:client": "tsc && node dist/client.js",
+    "dev": "concurrently \"npm run dev:gateway\" \"npm run dev:worker\"",
+    "test": "tsc && node dist/test-chat.js",
+    "test:game": "tsc && node dist/test-game.js"
+  },
+  "dependencies": {
+    "@roomkit/client": "workspace:*",
+    "@roomkit/core": "workspace:*",
+    "@roomkit/gateway": "workspace:*",
+    "@roomkit/state": "workspace:*",
+    "@roomkit/worker": "workspace:*",
+    "dotenv": "^17.2.3",
+    "ioredis": "^5.3.2",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.5",
+    "@types/ws": "^8.5.10",
+    "concurrently": "^8.2.2",
+    "tsx": "^4.7.0",
+    "typescript": "^5.3.3"
+  }
+}

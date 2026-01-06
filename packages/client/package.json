@@ -1,6 +1,6 @@
 {
   "name": "@roomkit/client",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "description": "Client SDK for Gateway-Worker Framework - Colyseus-inspired TypeScript SDK",
   "type": "module",
   "main": "dist/index.js",

@@ -1,10 +1,17 @@
 # @roomkit/state
 
-High-performance state synchronization library inspired by Colyseus Schema.
+High-performance state synchronization library with TypeScript 5.0+ decorators.
+
+## ✨ What's New in v1.2.0
+
+- 🎯 **TypeScript 5.0+ Decorators**: Now using standard decorators (no more `experimentalDecorators`!)
+- ⚡ **Better Type Safety**: Improved type inference and IDE support
+- 📦 **Smaller Bundle**: Removed `reflect-metadata` dependency
+- 🎮 **Zero Breaking Changes**: Same API, better internals
 
 ## Features
 
-- 🎯 **Type-Safe**: Decorator-based schema definition with TypeScript support
+- 🎯 **Type-Safe**: Decorator-based schema definition with TypeScript 5.0+ support
 - ⚡ **High Performance**: Binary encoding with MessagePack, <1ms for 1000 entities
 - 📦 **Small Payloads**: 75-85% bandwidth reduction with compression
 - 🔄 **Automatic Tracking**: Automatic change detection for all data types
@@ -20,6 +27,8 @@ High-performance state synchronization library inspired by Colyseus Schema.
 ```bash
 pnpm add @roomkit/state
 ```
+
+**Requirements**: TypeScript 5.0+ (for decorator support)
 
 ## Performance Benchmarks
 

@@ -50,7 +50,7 @@ export async function createGateway(config: GatewayConfig): Promise<GatewayInsta
   // Normalize configuration
   const gatewayId = config.id || `gateway-${uuid().slice(0, 8)}`;
   const redisConfig = normalizeRedisConfig(config.redis);
-  const wsConfig = { ...DEFAULT_WS_CONFIG, ...config.ws };
+  const wsConfig = { ...DEFAULT_WS_CONFIG, ...config.ws, ...(config.port ? { port: config.port } : {}) };
   const rateLimitConfig = { ...DEFAULT_RATE_LIMIT_CONFIG, ...config.rateLimit };
   const adminConfig = { ...DEFAULT_ADMIN_CONFIG, ...config.admin };
 

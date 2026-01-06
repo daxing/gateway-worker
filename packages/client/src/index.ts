@@ -8,6 +8,24 @@
  * ```typescript
  * import { Client } from '@roomkit/client';
  * 
+ * // 定义你的游戏状态类型
+ * interface MyGameState {
+ *   players: string[];
+ *   scores: Record<string, number>;
+ * }
+ *
+ * const client = new Client('ws://localhost:27100/ws');
+ * await client.auth('your-token');
+ *
+ * // 使用泛型指定状态类型
+ * const room = await client.joinOrCreate<MyGameState>('game-room');
+ *
+ * // 享受完整的类型推断
+ * room.onStateChange((state) => {
+ *   console.log(state.players); // ✓ 类型安全
+ * });
+ * ```
+ * 
  * // Create client
  * const client = new Client('ws://localhost:27100/ws');
  * 
@@ -38,8 +56,16 @@
  */
 
 // Core classes
-export { Client, ClientOptions, ConnectionState } from './Client';
-export { Room, RoomOptions } from './Room';
+export { Client, ClientOptions, ConnectionState } from './Client.js';
+export { Room, RoomOptions } from './Room.js';
+
+// Type helpers for better TypeScript experience
+export {
+  defineMessageHandlers,
+  isMessageType,
+  assertMessageType,
+  createTypedSender,
+} from './type-helpers.js';
 
 // Type definitions
 export type {
@@ -54,10 +80,7 @@ export type {
   JoinOrCreateResponse,
   RoomListResponse,
   ReconnectInfo,
-} from './types';
-
-// Re-export MessageId from core
-export { MessageId } from '@roomkit/core';
+} from './types.js';
 
 // Default export
-export { Client as default } from './Client';
+export { Client as default } from './Client.js';

@@ -648,7 +648,7 @@ export class MessageHandlerService implements OnModuleInit {
     message: WorkerToGatewayMessage,
   ): Promise<void> {
     const channel = RedisChannels.rpcGateway(gatewayId);
-    this.logger.debug(`[sendToGateway] Sending to ${gatewayId}, channel: ${channel}, msgType: ${message.msgType}`);
+    this.logger.log(`[sendToGateway] Sending to ${gatewayId}, channel: ${channel}, msgType: ${message.msgType}, requestId: ${message.requestId}`);
     await this.redis.publish(channel, message);
   }
 }

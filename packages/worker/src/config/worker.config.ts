@@ -103,6 +103,6 @@ export const DEFAULT_CIRCUIT_BREAKER_CONFIG: Required<CircuitBreakerConfig> = {
 };
 
 export const DEFAULT_ADMIN_CONFIG: Required<AdminConfig> = {
-  port: 18082,
+  port: 27300,
   enabled: true,
 };

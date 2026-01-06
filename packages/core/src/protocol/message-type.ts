@@ -5,8 +5,6 @@
  * 用户自定义消息可以使用任意字符串
  */
 
-import { MessageId } from './message-id.js';
-
 // ============ 连接层消息 ============
 
 /** 连接成功通知（服务端→客户端） */
@@ -263,73 +261,3 @@ export function isConnectionMessageType(type: string): boolean {
          type === MSG_HEARTBEAT_ACK ||
          type === MSG_KICK;
 }
-
-// ============ 旧消息ID到新类型的映射（兼容过渡期） ============
-// 注意：MessageId 枚举定义在 message-id.ts 中
-
-/**
- * 旧消息ID到新消息类型的映射
- * @deprecated 用于过渡期兼容
- */
-export const MessageIdToType: Record<number, string> = {
-  [MessageId.AUTH_REQ]: MSG_AUTH,
-  [MessageId.AUTH_RES]: MSG_AUTH_OK, // AUTH_RES 可能是 OK 或 FAIL，需要根据 payload 判断
-  [MessageId.HEARTBEAT]: MSG_HEARTBEAT,
-  [MessageId.HEARTBEAT_ACK]: MSG_HEARTBEAT_ACK,
-  [MessageId.KICK_NOTIFY]: MSG_KICK,
-
-  [MessageId.CREATE_ROOM_REQ]: MSG_ROOM_CREATE,
-  [MessageId.CREATE_ROOM_RES]: MSG_ROOM_CREATE_OK,
-  [MessageId.JOIN_ROOM_REQ]: MSG_ROOM_JOIN,
-  [MessageId.JOIN_ROOM_RES]: MSG_ROOM_JOIN_OK,
-  [MessageId.LEAVE_ROOM_REQ]: MSG_ROOM_LEAVE,
-  [MessageId.LEAVE_ROOM_RES]: MSG_ROOM_LEAVE_OK,
-  [MessageId.JOIN_OR_CREATE_REQ]: MSG_ROOM_JOIN,
-  [MessageId.JOIN_OR_CREATE_RES]: MSG_ROOM_JOIN_OK,
-
-  [MessageId.STATE_FULL]: MSG_STATE_FULL,
-  [MessageId.STATE_DELTA]: MSG_STATE_DELTA,
-  [MessageId.PLAYER_JOINED]: MSG_PLAYER_JOIN,
-  [MessageId.PLAYER_LEFT]: MSG_PLAYER_LEAVE,
-  [MessageId.ROOM_CLOSING]: MSG_ROOM_CLOSING,
-  [MessageId.SYSTEM_MESSAGE]: MSG_SYSTEM,
-
-  [MessageId.ROOM_MIGRATING]: MSG_ROOM_MIGRATING,
-  [MessageId.ROOM_MIGRATION_COMPLETE]: MSG_ROOM_MIGRATION_COMPLETE,
-
-  [MessageId.ERROR]: MSG_ERROR,
-};
-
-/**
- * 新消息类型到旧消息ID的映射
- * @deprecated 用于过渡期兼容
- */
-export const MessageTypeToId: Record<string, number> = {
-  [MSG_AUTH]: MessageId.AUTH_REQ,
-  [MSG_AUTH_OK]: MessageId.AUTH_RES,
-  [MSG_AUTH_FAIL]: MessageId.AUTH_RES,
-  [MSG_HEARTBEAT]: MessageId.HEARTBEAT,
-  [MSG_HEARTBEAT_ACK]: MessageId.HEARTBEAT_ACK,
-  [MSG_KICK]: MessageId.KICK_NOTIFY,
-
-  [MSG_ROOM_CREATE]: MessageId.CREATE_ROOM_REQ,
-  [MSG_ROOM_CREATE_OK]: MessageId.CREATE_ROOM_RES,
-  [MSG_ROOM_CREATE_FAIL]: MessageId.CREATE_ROOM_RES,
-  [MSG_ROOM_JOIN]: MessageId.JOIN_OR_CREATE_REQ,
-  [MSG_ROOM_JOIN_OK]: MessageId.JOIN_OR_CREATE_RES,
-  [MSG_ROOM_JOIN_FAIL]: MessageId.JOIN_OR_CREATE_RES,
-  [MSG_ROOM_LEAVE]: MessageId.LEAVE_ROOM_REQ,
-  [MSG_ROOM_LEAVE_OK]: MessageId.LEAVE_ROOM_RES,
-
-  [MSG_STATE_FULL]: MessageId.STATE_FULL,
-  [MSG_STATE_DELTA]: MessageId.STATE_DELTA,
-  [MSG_PLAYER_JOIN]: MessageId.PLAYER_JOINED,
-  [MSG_PLAYER_LEAVE]: MessageId.PLAYER_LEFT,
-  [MSG_ROOM_CLOSING]: MessageId.ROOM_CLOSING,
-  [MSG_SYSTEM]: MessageId.SYSTEM_MESSAGE,
-
-  [MSG_ROOM_MIGRATING]: MessageId.ROOM_MIGRATING,
-  [MSG_ROOM_MIGRATION_COMPLETE]: MessageId.ROOM_MIGRATION_COMPLETE,
-
-  [MSG_ERROR]: MessageId.ERROR,
-};

@@ -49,6 +49,8 @@ export interface GatewayConfig {
   id?: string;
   /** Redis configuration */
   redis: RedisConfig | string;
+  /** WebSocket server port (shorthand for ws.port) */
+  port?: number;
   /** WebSocket configuration */
   ws?: WebSocketConfig;
   /** Rate limiting configuration */

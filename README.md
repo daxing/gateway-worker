@@ -21,6 +21,8 @@
 ## 📋 目录
 
 - [快速开始](#快速开始)
+- [状态同步指南](#状态同步指南)
+- [TypeScript 类型指南](#typescript-类型指南)
 - [多Gateway部署](#多gateway部署)
 - [系统架构](#系统架构)
 - [Framework Design](#framework-design)
@@ -40,13 +42,97 @@
 ### 安装
 
 ```bash
-# 克隆仓库
-git clone <repository-url>
-cd gateway-worker-lab
+# 从 npm 安装
+npm install @roomkit/gateway @roomkit/worker @roomkit/client
 
-# 安装依赖
-pnpm install
+# 或使用 pnpm
+pnpm add @roomkit/gateway @roomkit/worker @roomkit/client
 ```
+
+### 环境变量配置
+
+框架使用 **`GW_`** 前缀的环境变量。你可以：
+1. 在代码中直接配置（推荐）
+2. 或创建 `.env` 文件
+
+```bash
+# .env 示例（可选）
+GW_REDIS_HOST=localhost
+GW_REDIS_PORT=6379
+GW_REDIS_PASSWORD=your-password
+
+# Gateway 端口配置
+GW_GATEWAY_PORT=27100        # WebSocket 端口
+GW_GATEWAY_ADMIN_PORT=27200  # 管理 API 端口
+
+# Worker 端口配置  
+GW_WORKER_ADMIN_PORT=27300   # Worker 管理 API 端口
+```
+
+**推荐端口范围**：使用 **27x00** 系列端口
+- Gateway WebSocket: `27100`
+- Gateway Admin: `27200`
+- Worker Admin: `27300`
+
+### 快速示例
+
+**1. 创建 Gateway (gateway.ts)**
+```typescript
+import { createGateway } from '@roomkit/gateway';
+
+const gateway = await createGateway({
+  port: 27100,  // WebSocket 端口（快捷参数）
+  redis: 'redis://:password@localhost:6379',
+  admin: { port: 27200 }
+});
+
+await gateway.listen();
+console.log(`Gateway 运行在 ws://localhost:27100`);
+```
+
+**2. 创建 Worker (worker.ts)**
+```typescript
+import { createWorker, GameRoom } from '@roomkit/worker';
+
+class ChatRoom extends GameRoom {
+  // 所有生命周期方法都是可选的，只需实现你需要的
+  async onMessage(client, msgType, payload) {
+    // 广播消息给所有玩家
+    this.broadcast('chat', { 
+      from: client.userId, 
+      message: payload 
+    });
+  }
+}
+
+const worker = await createWorker({
+  redis: 'redis://:password@localhost:6379',
+  rooms: { 'chat': ChatRoom },
+  admin: { port: 27300 }
+});
+
+await worker.listen();
+console.log('Worker 已启动');
+```
+
+**3. 客户端连接 (client.ts)**
+```typescript
+import { Client } from '@roomkit/client';
+
+const client = new Client('ws://localhost:27100');
+await client.connect();
+await client.auth('user-token');
+
+const room = await client.joinOrCreate('chat', 'room-1');
+
+room.onMessage('chat', (data) => {
+  console.log(`${data.from}: ${data.message}`);
+});
+
+room.send('chat', 'Hello World!');
+```
+
+查看完整示例：[examples/simple-chat](examples/simple-chat/)
 
 ### 启动服务
 
@@ -202,6 +288,125 @@ Client <- Gateway <- Redis(gf:rpc:gateway:g1) <- Worker
 - ✅ 状态同步
 - ✅ 用户鉴权
 - ❌ **不负责** 连接管理
+
+## 📚 状态同步指南
+
+框架提供两种状态同步方案：
+
+### 方案 1: JSON 状态同步（推荐新手）
+
+简单直接，无需额外配置：
+
+```typescript
+// Worker 端
+interface GameState {
+  players: string[];
+  score: number;
+}
+
+class MyRoom extends GameRoom<GameState> {
+  async onCreate() {
+    this.state = { players: [], score: 0 };
+  }
+}
+
+// Client 端
+const room = await client.joinOrCreate<GameState>('my-room');
+room.onStateChange((state) => {
+  console.log(state.players, state.score); // ✓ 类型安全
+});
+```
+
+### 方案 2: 二进制状态同步（高性能）
+
+使用 `@roomkit/state` 实现高性能二进制同步：
+
+```typescript
+// 共享状态定义
+import { State, Field, MapField } from '@roomkit/state';
+
+class Player {
+  @Field('string') id: string = '';
+  @Field('number') score: number = 0;
+}
+
+class GameState extends State {
+  @MapField(Player) players = new Map();
+}
+
+// Worker 使用
+class MyRoom extends GameRoom<GameState> {
+  async onCreate() {
+    this.state = new GameState();
+    this.state.startTracking();
+  }
+}
+
+// Client 使用
+const room = await client.joinOrCreate<GameState>('my-room');
+room.onBinaryState((data) => {
+  const state = GameState.decode(data.data);
+  room.setState(state);
+});
+```
+
+**性能对比：**
+- JSON: 简单易用，适合低频更新
+- Binary: 带宽节省 70%+，适合高频更新（MMO、实时对战）
+
+**详细文档：** 📖 [状态同步完整指南](docs/STATE_USAGE.md)
+
+## 🎯 TypeScript 类型指南
+
+v1.1.2+ 提供改进的类型系统，使用 `unknown` 替代 `any`：
+
+```typescript
+// ✅ 推荐：显式指定类型
+interface MyGameState {
+  score: number;
+  players: string[];
+}
+
+const room = await client.joinOrCreate<MyGameState>('game');
+
+room.onStateChange((state) => {
+  console.log(state.score); // ✓ 完整的类型推断
+});
+
+// ✅ 推荐：为消息指定类型
+interface ChatMessage {
+  userId: string;
+  content: string;
+}
+
+room.onMessage<ChatMessage>('chat', (msg) => {
+  console.log(msg.userId, msg.content); // ✓ 类型安全
+});
+```
+
+**类型辅助工具：**
+
+```typescript
+import { defineMessageHandlers, createTypedSender } from '@roomkit/client';
+
+// 定义消息类型映射
+interface MyMessages {
+  move: { x: number; y: number };
+  chat: { content: string };
+}
+
+// 类型安全的发送器
+const send = createTypedSender<MyMessages>(room);
+send('move', { x: 10, y: 20 }); // ✓ 智能提示
+
+// 类型安全的处理器
+const handlers = defineMessageHandlers<MyMessages>()({
+  move: (msg) => console.log(msg.x, msg.y),
+  chat: (msg) => console.log(msg.content),
+});
+```
+
+**详细文档：** 📖 [TypeScript 类型完整指南](docs/TYPESCRIPT_GUIDE.md)
 
 ### 房间生命周期
 

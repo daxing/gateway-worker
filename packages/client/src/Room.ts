@@ -3,48 +3,63 @@
  * 类似 Colyseus 的 Room API
  */
 
-import { MessageId, MessageType } from '@roomkit/core';
+import { MessageType } from '@roomkit/core';
 import type { Client } from './Client.js';
 
 export interface RoomOptions {
   [key: string]: unknown;
 }
 
-export type RoomEventMap<State = any> = {
+export type RoomEventMap<State = unknown> = {
   'stateChange': (state: State) => void;
   'join': () => void;
   'leave': (code: number) => void;
   'error': (code: number, message: string) => void;
-  'message': (type: number, message: any) => void;
+  'message': (type: number, message: unknown) => void;
 };
 
 /**
  * Room 类 - 代表一个游戏房间
- * 
+ *
+ * @template State - 房间状态类型
+ *
  * @example
  * ```typescript
+ * // 定义你的状态类型
+ * interface MyGameState {
+ *   players: { id: string; score: number }[];
+ *   status: 'waiting' | 'playing' | 'finished';
+ * }
+ *
+ * // 创建房间时指定类型
  * const room = await client.joinOrCreate<MyGameState>('game_type', {
  *   maxPlayers: 4
  * });
- * 
- * // 监听状态变化
+ *
+ * // 监听状态变化 - state 会被推断为 MyGameState
  * room.onStateChange((state) => {
- *   console.log('State updated:', state);
+ *   console.log('State updated:', state.players, state.status);
  * });
- * 
- * // 监听自定义消息
- * room.onMessage('player_action', (message) => {
- *   console.log('Player action:', message);
+ *
+ * // 监听自定义消息 - 可以指定消息类型
+ * interface PlayerAction {
+ *   type: 'move' | 'attack';
+ *   x: number;
+ *   y: number;
+ * }
+ *
+ * room.onMessage<PlayerAction>('player_action', (message) => {
+ *   console.log('Player action:', message.type, message.x, message.y);
  * });
- * 
+ *
  * // 发送消息
  * room.send('my_action', { type: 'move', x: 10, y: 20 });
- * 
+ *
  * // 离开房间
  * await room.leave();
  * ```
  */
-export class Room<State = any> {
+export class Room<State = unknown> {
   public id: string;
   public sessionId: string;
   public name: string;
@@ -136,9 +151,33 @@ export class Room<State = any> {
   
   /**
    * 监听自定义消息
+   * @template T - 消息数据类型
    * @param type 消息类型（字符串或数字）
+   * @param callback 回调函数，接收类型化的消息数据
+   *
+   * @example
+   * ```typescript
+   * // 定义消息类型
+   * interface ChatMessage {
+   *   userId: string;
+   *   content: string;
+   *   timestamp: number;
+   * }
+   *
+   * // 使用类型参数获得类型推断
+   * room.onMessage<ChatMessage>('chat', (message) => {
+   *   console.log(`${message.userId}: ${message.content}`);
+   * });
+   *
+   * // 不指定类型时，message 为 unknown，需要手动断言或检查
+   * room.onMessage('event', (message) => {
+   *   if (typeof message === 'object' && message !== null) {
+   *     // 类型守卫或断言
+   *   }
+   * });
+   * ```
    */
-  onMessage<T = any>(type: number | string, callback: (message: T) => void): () => void {
+  onMessage<T = unknown>(type: number | string, callback: (message: T) => void): () => void {
     let handlers = this.messageHandlers.get(type);
     if (!handlers) {
       handlers = new Set();
@@ -174,10 +213,22 @@ export class Room<State = any> {
   
   /**
    * 发送请求并等待响应
+   * @template T - 响应数据类型
    * @param type 消息类型（字符串或数字）
    * @param message 消息内容
+   *
+   * @example
+   * ```typescript
+   * interface GameInfo {
+   *   gameId: string;
+   *   players: string[];
+   * }
+   *
+   * const info = await room.request<GameInfo>('getGameInfo');
+   * console.log(info.gameId, info.players);
+   * ```
    */
-  async request<T = any>(type: number | string, message: any = {}): Promise<T> {
+  async request<T = unknown>(type: number | string, message?: any): Promise<T> {
     // 直接发送，Client.request 现在支持字符串和数字类型
     return this.client.request<T>(type, message, this.id);
   }
@@ -227,12 +278,12 @@ export class Room<State = any> {
    */
   handleMessage(msgType: string | undefined, msgId: number | undefined, payload: any): void {
     // 使用 msgType 优先，然后回退到 msgId
-    const isStateFull = msgType === MessageType.MSG_STATE_FULL || msgId === MessageId.STATE_FULL;
-    const isStateDelta = msgType === MessageType.MSG_STATE_DELTA || msgId === MessageId.STATE_DELTA;
-    const isPlayerJoined = msgType === MessageType.MSG_PLAYER_JOINED || msgId === MessageId.PLAYER_JOINED;
-    const isPlayerLeft = msgType === MessageType.MSG_PLAYER_LEFT || msgId === MessageId.PLAYER_LEFT;
-    const isRoomClosing = msgType === MessageType.MSG_ROOM_CLOSING || msgId === MessageId.ROOM_CLOSING;
-    const isError = msgType === MessageType.MSG_ERROR || msgId === MessageId.ERROR;
+    const isStateFull = msgType === MessageType.MSG_STATE_FULL;
+    const isStateDelta = msgType === MessageType.MSG_STATE_DELTA;
+    const isPlayerJoined = msgType === MessageType.MSG_PLAYER_JOINED;
+    const isPlayerLeft = msgType === MessageType.MSG_PLAYER_LEFT;
+    const isRoomClosing = msgType === MessageType.MSG_ROOM_CLOSING;
+    const isError = msgType === MessageType.MSG_ERROR;
     
     // 特殊消息处理
     if (isStateFull) {

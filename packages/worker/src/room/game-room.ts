@@ -50,7 +50,7 @@ export abstract class GameRoom<T = any> {
   sourceWorkerId?: string; // 如果是从迁移恢复的，记录源 Worker
   
   // 状态同步相关
-  protected state: T | null = null;
+  public state: T | null = null;
   private stateSyncInterval: NodeJS.Timeout | null = null;
   private stateSyncRate = 50; // 默认50ms
   
@@ -115,9 +115,11 @@ export abstract class GameRoom<T = any> {
   // ============ 生命周期钩子 ============
 
   /**
-   * 房间创建时调用
+   * 房间创建时调用（可选，提供默认空实现）
    */
-  abstract onCreate(options: Record<string, unknown>): Promise<void>;
+  async onCreate(options: Record<string, unknown>): Promise<void> {
+    // 默认空实现，子类可选择是否覆盖
+  }
 
   /**
    * 实例鉴权方法（需要访问房间状态时使用）
@@ -160,35 +162,43 @@ export abstract class GameRoom<T = any> {
   }
 
   /**
-   * 玩家加入后调用
+   * 玩家加入后调用（可选，提供默认空实现）
    * 
    * @param client - 客户端代理
    * @param options - 加入房间的选项
    * @param auth - 来自 static onAuth 的返回值（如果定义了 static onAuth）
    */
-  abstract onJoin(
+  async onJoin(
     client: ClientProxy,
     options: Record<string, unknown>,
     auth?: unknown
-  ): Promise<void>;
+  ): Promise<void> {
+    // 默认空实现，子类可选择是否覆盖
+  }
 
   /**
-   * 玩家离开时调用
+   * 玩家离开时调用（可选，提供默认空实现）
    */
-  abstract onLeave(client: ClientProxy, reason: string): Promise<void>;
+  async onLeave(client: ClientProxy, reason: string): Promise<void> {
+    // 默认空实现，子类可选择是否覆盖
+  }
 
   /**
-   * 收到玩家消息时调用
+   * 收到玩家消息时调用（可选，提供默认空实现）
    * @param client - 客户端代理
    * @param msgType - 消息类型（字符串）
    * @param payload - 消息载荷
    */
-  abstract onMessage(client: ClientProxy, msgType: string, payload: unknown): Promise<void>;
+  async onMessage(client: ClientProxy, msgType: string, payload: unknown): Promise<void> {
+    // 默认空实现，子类可选择是否覆盖
+  }
 
   /**
-   * 房间销毁前调用
+   * 房间销毁前调用（可选，提供默认空实现）
    */
-  abstract onDispose(): Promise<void>;
+  async onDispose(): Promise<void> {
+    // 默认空实现，子类可选择是否覆盖
+  }
 
   // ============ 公共方法 ============
 

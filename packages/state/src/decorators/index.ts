@@ -1,9 +1,11 @@
 /**
- * State Schema Decorators
+ * State Schema Decorators - TypeScript Experimental Decorators
+ * 
+ * 使用 TS 实验性装饰器（experimentalDecorators）以保证 Node.js 运行时兼容性
  */
 
 import 'reflect-metadata';
-import { FieldType, FieldMetadata, METADATA_KEYS } from '../types.js';
+import { FieldType, FieldMetadata } from '../types.js';
 
 /**
  * 获取或创建类的字段元数据
@@ -11,12 +13,12 @@ import { FieldType, FieldMetadata, METADATA_KEYS } from '../types.js';
 function getOrCreateFieldsMetadata(target: any): Map<string, FieldMetadata> {
   if (!target) return new Map();
   
-  let fields = Reflect.getMetadata(METADATA_KEYS.FIELDS, target);
-  if (!fields) {
-    fields = new Map<string, FieldMetadata>();
-    Reflect.defineMetadata(METADATA_KEYS.FIELDS, fields, target);
+  const metadataKey = '__roomkit_fields__';
+  
+  if (!target[metadataKey]) {
+    target[metadataKey] = new Map<string, FieldMetadata>();
   }
-  return fields;
+  return target[metadataKey];
 }
 
 /**
@@ -32,7 +34,7 @@ function getOrCreateFieldsMetadata(target: any): Map<string, FieldMetadata> {
  * ```
  */
 export function Field(type: FieldType, optional: boolean = false) {
-  return function (target: any, propertyKey: string) {
+  return function (target: any, propertyKey: string): void {
     const fields = getOrCreateFieldsMetadata(target);
     
     fields.set(propertyKey, {
@@ -57,7 +59,7 @@ export function Field(type: FieldType, optional: boolean = false) {
  * ```
  */
 export function MapField(valueType: Function) {
-  return function (target: any, propertyKey: string) {
+  return function (target: any, propertyKey: string): void {
     const fields = getOrCreateFieldsMetadata(target);
     
     fields.set(propertyKey, {
@@ -82,7 +84,7 @@ export function MapField(valueType: Function) {
  * ```
  */
 export function ArrayField(type: FieldType) {
-  return function (target: any, propertyKey: string) {
+  return function (target: any, propertyKey: string): void {
     const fields = getOrCreateFieldsMetadata(target);
     
     fields.set(propertyKey, {
@@ -106,7 +108,7 @@ export function ArrayField(type: FieldType) {
  * ```
  */
 export function SetField(type: FieldType) {
-  return function (target: any, propertyKey: string) {
+  return function (target: any, propertyKey: string): void {
     const fields = getOrCreateFieldsMetadata(target);
     
     fields.set(propertyKey, {
@@ -125,19 +127,19 @@ export function SetField(type: FieldType) {
 export function getFieldsMetadata(target: any): Map<string, FieldMetadata> {
   if (!target) return new Map();
   
-  // 尝试从实例获取
-  let fields = Reflect.hasMetadata(METADATA_KEYS.FIELDS, target) 
-    ? Reflect.getMetadata(METADATA_KEYS.FIELDS, target)
-    : undefined;
+  const metadataKey = '__roomkit_fields__';
   
-  // 如果没有，尝试从原型获取
-  if (!fields && target.constructor && target.constructor.prototype) {
-    fields = Reflect.hasMetadata(METADATA_KEYS.FIELDS, target.constructor.prototype)
-      ? Reflect.getMetadata(METADATA_KEYS.FIELDS, target.constructor.prototype)
-      : undefined;
+  // 尝试从实例获取
+  if (target[metadataKey]) {
+    return target[metadataKey];
   }
   
-  return fields || new Map();
+  // 尝试从原型获取
+  if (target.constructor && target.constructor.prototype[metadataKey]) {
+    return target.constructor.prototype[metadataKey];
+  }
+  
+  return new Map();
 }
 
 /**

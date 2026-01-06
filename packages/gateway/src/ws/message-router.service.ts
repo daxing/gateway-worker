@@ -163,7 +163,7 @@ export class MessageRouterService {
       return;
     }
     
-    await this.forwardToWorkerByType(connection, msgType, payload, targetRoomId, message.token);
+    await this.forwardToWorkerByType(connection, msgType, payload, targetRoomId, message.token, message.reqId);
   }
 
   /**
@@ -185,6 +185,7 @@ export class MessageRouterService {
     payload: unknown,
     roomId: string,
     token?: string,
+    clientReqId?: string,
   ): Promise<void> {
     // 优先使用缓存的路由
     let workerId = this.roomRoutes.get(roomId);
@@ -207,7 +208,7 @@ export class MessageRouterService {
 
     const message: GatewayToWorkerMessage = {
       type: 'client-message',
-      requestId: uuid(),
+      requestId: clientReqId || uuid(),  // 使用客户端的 reqId，如果没有则生成新的
       gatewayId: this.configService.gatewayId,
       connectionId: connection.id,
       userId: connection.userId,
@@ -707,7 +708,7 @@ export class MessageRouterService {
     const existingWorkerId = await this.redisService.client.get(RedisKeys.roomWorker(roomId));
     if (existingWorkerId) {
       // 房间已存在，直接加入
-      await this.forwardJoinRequest(connection, roomId, existingWorkerId, true, token);
+      await this.forwardJoinRequest(connection, roomId, existingWorkerId, true, token, clientReqId);
       return;
     }
 
@@ -815,12 +816,13 @@ export class MessageRouterService {
     workerId: string,
     isJoinOrCreate: boolean,
     token?: string,
+    clientReqId?: string,
   ): Promise<void> {
     const msgType = isJoinOrCreate ? MessageType.MSG_ROOM_JOIN_OR_CREATE : MessageType.ROOM_JOIN;
     
     const message: GatewayToWorkerMessage = {
       type: 'client-message',
-      requestId: uuid(),
+      requestId: clientReqId || uuid(),
       gatewayId: this.configService.gatewayId,
       connectionId: connection.id,
       userId: connection.userId,
