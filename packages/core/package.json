@@ -1,6 +1,6 @@
 {
   "name": "@roomkit/core",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Core types, protocols and Redis utilities for RoomKit multiplayer framework",
   "type": "module",
   "main": "dist/index.js",
