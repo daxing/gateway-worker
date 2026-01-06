@@ -22,6 +22,21 @@ export interface CircuitBreakerConfig {
   successThreshold?: number;
   /** Time to wait before trying again (ms) */
   openTimeout?: number;
+  /** Maximum pending requests */
+  maxPendingRequests?: number;
+}
+
+export interface PersistenceConfig {
+  /** Enable persistence */
+  enabled?: boolean;
+  /** Snapshot interval in milliseconds */
+  snapshotInterval?: number;
+  /** Event flush interval in milliseconds */
+  eventFlushInterval?: number;
+  /** Snapshot TTL in seconds */
+  snapshotTTL?: number;
+  /** Event TTL in seconds */
+  eventTTL?: number;
 }
 
 export interface AdminConfig {
@@ -56,12 +71,16 @@ export interface WorkerConfig {
   id?: string;
   /** Redis configuration */
   redis: RedisConfig | string;
+  /** Maximum number of rooms this worker can handle */
+  maxRooms?: number;
   /** Room types to register */
   rooms?: Record<string, new (...args: any[]) => any>;
   /** Circuit breaker configuration */
   circuitBreaker?: CircuitBreakerConfig;
   /** Admin API configuration */
   admin?: AdminConfig;
+  /** Persistence configuration */
+  persistence?: PersistenceConfig;
   /** 
    * Custom authentication handler
    * If not provided, uses default pass-through authentication (token = userId)
@@ -100,6 +119,7 @@ export const DEFAULT_CIRCUIT_BREAKER_CONFIG: Required<CircuitBreakerConfig> = {
   failureThreshold: 10,
   successThreshold: 5,
   openTimeout: 30000,
+  maxPendingRequests: 1000,
 };
 
 export const DEFAULT_ADMIN_CONFIG: Required<AdminConfig> = {

@@ -1,5 +1,6 @@
 import { Module, DynamicModule } from '@nestjs/common';
 import { ConfigModule } from './config/config.module';
+import { GatewayConfigOptions } from './config/config.service';
 import { RedisModule } from './redis/redis.module';
 import { ConnectionModule } from './connection/connection.module';
 import { SessionModule } from './session/session.module';
@@ -11,6 +12,7 @@ import { GracefulShutdownService } from './lifecycle/graceful-shutdown.service';
 
 export interface GatewayModuleOptions {
   wsPort?: number;
+  config?: Partial<GatewayConfigOptions>;
 }
 
 @Module({})
@@ -19,7 +21,7 @@ export class GatewayModule {
     return {
       module: GatewayModule,
       imports: [
-        ConfigModule,
+        ConfigModule.forRoot(options.config),
         RedisModule,
         ConnectionModule,
         SessionModule,

@@ -33,7 +33,7 @@ pnpm install
 
 ```bash
 # 设置 Redis 密码（如果需要）
-export GW_REDIS_PASSWORD=GatewayWorkerRedis123
+export REDIS_PASSWORD=GatewayWorkerRedis123
 
 # 同时启动后端和前端
 pnpm dev
@@ -43,7 +43,7 @@ pnpm dev:server  # 后端服务（端口 5173）
 pnpm dev:client  # 前端界面（端口 5174）
 
 # 一行命令启动（包含密码配置）
-GW_REDIS_PASSWORD=GatewayWorkerRedis123 pnpm dev
+REDIS_PASSWORD=GatewayWorkerRedis123 pnpm dev
 ```
 
 访问：http://localhost:5174
@@ -60,16 +60,16 @@ pnpm build
 
 ```env
 # Redis 配置
-GW_REDIS_HOST=localhost
-GW_REDIS_PORT=6379
-GW_REDIS_PASSWORD=GatewayWorkerRedis123  # ⚠️ 必填：Redis密码
+REDIS_HOST=localhost
+REDIS_PORT=6379
+REDIS_PASSWORD=GatewayWorkerRedis123  # ⚠️ 必填：Redis密码
 
 # 服务端口
-GW_DASHBOARD_PORT=5173     # 后端API服务端口（默认5173）
+DASHBOARD_PORT=5173     # 后端API服务端口（默认5173）
 ```
 
 **重要提示：**
-- `GW_REDIS_PASSWORD` 必须与 Gateway/Worker 使用的 Redis 密码一致
+- `REDIS_PASSWORD` 必须与 Gateway/Worker 使用的 Redis 密码一致
 - 建议从项目的 `.env` 文件中获取密码配置
 
 ## 工作原理

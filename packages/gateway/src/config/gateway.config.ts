@@ -24,6 +24,8 @@ export interface WebSocketConfig {
   heartbeatInterval?: number;
   /** Heartbeat timeout in milliseconds */
   heartbeatTimeout?: number;
+  /** Idle connection timeout (after auth, before joining room) in milliseconds */
+  idleConnectionTimeout?: number;
 }
 
 export interface RateLimitConfig {
@@ -84,6 +86,7 @@ export const DEFAULT_WS_CONFIG: Required<WebSocketConfig> = {
   maxConnections: 10000,
   heartbeatInterval: 30000,
   heartbeatTimeout: 90000,
+  idleConnectionTimeout: 60000,
 };
 
 export const DEFAULT_RATE_LIMIT_CONFIG: Required<RateLimitConfig> = {

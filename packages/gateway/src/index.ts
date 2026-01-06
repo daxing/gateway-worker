@@ -54,25 +54,34 @@ export async function createGateway(config: GatewayConfig): Promise<GatewayInsta
   const rateLimitConfig = { ...DEFAULT_RATE_LIMIT_CONFIG, ...config.rateLimit };
   const adminConfig = { ...DEFAULT_ADMIN_CONFIG, ...config.admin };
 
-  // 设置环境变量给其他服务使用（使用GW_前缀）
-  process.env.GW_GATEWAY_ID = gatewayId;
-  process.env.GW_REDIS_HOST = redisConfig.host || 'localhost';
-  process.env.GW_REDIS_PORT = String(redisConfig.port || 6379);
-  if (redisConfig.password) process.env.GW_REDIS_PASSWORD = redisConfig.password;
-  process.env.GW_GATEWAY_PORT = String(wsConfig.port);
-  process.env.GW_GATEWAY_ADMIN_PORT = String(adminConfig.port);
-  process.env.GW_MAX_CONNECTIONS = String(wsConfig.maxConnections);
-  process.env.GW_HEARTBEAT_INTERVAL = String(wsConfig.heartbeatInterval);
-  process.env.GW_HEARTBEAT_TIMEOUT = String(wsConfig.heartbeatTimeout);
-  process.env.GW_CONNECTION_RATE_LIMIT = String(rateLimitConfig.connections);
-  process.env.GW_MESSAGE_RATE_LIMIT = String(rateLimitConfig.messages);
-  process.env.GW_MESSAGE_BURST_LIMIT = String(rateLimitConfig.burst);
-  process.env.GW_GLOBAL_MESSAGE_RATE_LIMIT = String(rateLimitConfig.global);
+  // 构建 ConfigService 的配置对象
+  const gatewayConfigOptions = {
+    gatewayId,
+    port: wsConfig.port,
+    adminPort: adminConfig.port,
+    redisHost: redisConfig.host || 'localhost',
+    redisPort: redisConfig.port || 6379,
+    redisPassword: redisConfig.password,
+    heartbeatInterval: wsConfig.heartbeatInterval,
+    heartbeatTimeout: wsConfig.heartbeatTimeout,
+    maxConnections: wsConfig.maxConnections,
+    idleConnectionTimeout: wsConfig.idleConnectionTimeout || 60000,
+    connectionRateLimit: rateLimitConfig.connections,
+    messageRateLimitPerConnection: rateLimitConfig.messages,
+    messageBurstLimit: rateLimitConfig.burst,
+    globalMessageRateLimit: rateLimitConfig.global,
+  };
 
   // Create NestJS application with dynamic port configuration
-  const app = await NestFactory.create(GatewayModule.forRoot({ wsPort: wsConfig.port }), {
-    logger: ['error', 'warn', 'log'],
-  });
+  const app = await NestFactory.create(
+    GatewayModule.forRoot({ 
+      wsPort: wsConfig.port,
+      config: gatewayConfigOptions 
+    }), 
+    {
+      logger: ['error', 'warn', 'log'],
+    }
+  );
   
   // 创建WebSocket适配器
   const wsAdapter = new WsAdapter(app);

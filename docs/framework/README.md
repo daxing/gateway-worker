@@ -80,7 +80,7 @@ redis-server --requirepass GatewayWorkerRedis123
 
 # 3. 启动Gateway
 cd packages/gateway
-GW_GATEWAY_PORT=27100 GW_REDIS_PASSWORD=GatewayWorkerRedis123 pnpm dev
+REDIS_PASSWORD=GatewayWorkerRedis123 pnpm dev
 
 # 4. 启动Worker
 cd packages/worker

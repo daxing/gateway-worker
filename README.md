@@ -56,17 +56,13 @@ pnpm add @roomkit/gateway @roomkit/worker @roomkit/client
 2. 或创建 `.env` 文件
 
 ```bash
-# .env 示例（可选）
-GW_REDIS_HOST=localhost
-GW_REDIS_PORT=6379
-GW_REDIS_PASSWORD=your-password
+# .env 示例（仅 Redis 配置必需）
+REDIS_HOST=localhost
+REDIS_PORT=6379
+REDIS_PASSWORD=your-password
 
-# Gateway 端口配置
-GW_GATEWAY_PORT=27100        # WebSocket 端口
-GW_GATEWAY_ADMIN_PORT=27200  # 管理 API 端口
-
-# Worker 端口配置  
-GW_WORKER_ADMIN_PORT=27300   # Worker 管理 API 端口
+# 其他配置（端口、限流等）通过代码参数传递
+# 详见快速开始示例
 ```
 
 **推荐端口范围**：使用 **27x00** 系列端口

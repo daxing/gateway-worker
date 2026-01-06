@@ -9,10 +9,10 @@ const server = createServer(app);
 const wss = new WebSocketServer({ server });
 
 // 配置
-const REDIS_HOST = process.env.GW_REDIS_HOST || 'localhost';
-const REDIS_PORT = parseInt(process.env.GW_REDIS_PORT || '6379');
-const REDIS_PASSWORD = process.env.GW_REDIS_PASSWORD;
-const SERVER_PORT = parseInt(process.env.GW_DASHBOARD_PORT || '5173');
+const REDIS_HOST = process.env.REDIS_HOST || 'localhost';
+const REDIS_PORT = parseInt(process.env.REDIS_PORT || '6379');
+const REDIS_PASSWORD = process.env.REDIS_PASSWORD;
+const SERVER_PORT = parseInt(process.env.DASHBOARD_PORT || '5173');
 
 // Redis 连接
 const redis = new Redis({

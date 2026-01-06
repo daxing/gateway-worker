@@ -58,22 +58,37 @@ export async function createWorker(config: WorkerConfig): Promise<WorkerInstance
   const redisConfig = normalizeRedisConfig(config.redis);
   const circuitBreakerConfig = { ...DEFAULT_CIRCUIT_BREAKER_CONFIG, ...config.circuitBreaker };
   const adminConfig = { ...DEFAULT_ADMIN_CONFIG, ...config.admin };
+  const persistenceConfig = config.persistence || {};
 
-  // Set environment variables for the module
-  // 使用 GW_ 前缀，与 ConfigService 保持一致
-  process.env.GW_WORKER_ID = workerId;
-  process.env.GW_REDIS_HOST = redisConfig.host || 'localhost';
-  process.env.GW_REDIS_PORT = String(redisConfig.port || 6379);
-  if (redisConfig.password) process.env.GW_REDIS_PASSWORD = redisConfig.password;
-  process.env.GW_WORKER_ADMIN_PORT = String(adminConfig.port);
-  process.env.GW_CIRCUIT_FAILURE_THRESHOLD = String(circuitBreakerConfig.failureThreshold);
-  process.env.GW_CIRCUIT_SUCCESS_THRESHOLD = String(circuitBreakerConfig.successThreshold);
-  process.env.GW_CIRCUIT_OPEN_TIMEOUT = String(circuitBreakerConfig.openTimeout);
+  // 构建 ConfigService 的配置对象
+  const workerConfigOptions = {
+    workerId,
+    adminPort: adminConfig.port,
+    redisHost: redisConfig.host || 'localhost',
+    redisPort: redisConfig.port || 6379,
+    redisPassword: redisConfig.password,
+    maxRooms: config.maxRooms || 500,
+    circuitFailureThreshold: circuitBreakerConfig.failureThreshold,
+    circuitSuccessThreshold: circuitBreakerConfig.successThreshold,
+    circuitOpenTimeout: circuitBreakerConfig.openTimeout,
+    maxPendingRequests: circuitBreakerConfig.maxPendingRequests || 1000,
+    persistenceEnabled: persistenceConfig.enabled || false,
+    snapshotInterval: persistenceConfig.snapshotInterval || 10000,
+    eventFlushInterval: persistenceConfig.eventFlushInterval || 1000,
+    snapshotTTL: persistenceConfig.snapshotTTL || 3600,
+    eventTTL: persistenceConfig.eventTTL || 3600,
+  };
 
-  // Create NestJS application with custom auth handler
-  const app = await NestFactory.create(WorkerModule.forRoot(config.auth), {
-    logger: ['error', 'warn', 'log', 'debug'],
-  });
+  // Create NestJS application with custom auth handler and config
+  const app = await NestFactory.create(
+    WorkerModule.forRoot({ 
+      authHandler: config.auth,
+      config: workerConfigOptions 
+    }),
+    {
+      logger: ['error', 'warn', 'log', 'debug'],
+    }
+  );
 
   // Register custom room types
   const roomManager = app.get(RoomManagerService);
