@@ -61,11 +61,11 @@ const worker = await createWorker({
 });
 ```
 
-#### 3. 简化 GameRoom 实现
+#### 3. 简化 Room 实现（原 GameRoom）
 
 **之前** - 必须实现所有抽象方法:
 ```typescript
-class ChatRoom extends GameRoom {
+class ChatRoom extends Room {
   async onCreate(options) {
     // 必须实现
   }
@@ -90,7 +90,7 @@ class ChatRoom extends GameRoom {
 
 **现在** - 只需实现你需要的方法:
 ```typescript
-class ChatRoom extends GameRoom {
+class ChatRoom extends Room {
   // onCreate, onJoin, onLeave, onDispose 现在都是可选的
   
   async onMessage(client, msgType, payload) {

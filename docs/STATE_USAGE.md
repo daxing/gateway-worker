@@ -7,8 +7,8 @@
 ### 1. 服务端定义状态
 
 ```typescript
-// worker/src/my-game-room.ts
-import { GameRoom, ClientProxy } from '@roomkit/worker';
+// worker/src/my-room.ts
+import { Room, ClientProxy } from '@roomkit/worker';
 import { State, Field, MapField, ArrayField } from '@roomkit/state';
 
 // 定义玩家类
@@ -28,7 +28,7 @@ class GameState extends State {
   @ArrayField('string') winners: string[] = [];
 }
 
-export class MyGameRoom extends GameRoom<GameState> {
+export class MyGameRoom extends Room<GameState> {
   async onCreate(options: Record<string, unknown>): Promise<void> {
     // 创建状态实例并开始跟踪
     this.state = new GameState();
@@ -147,14 +147,14 @@ room.onBinaryState((data) => {
 
 ```typescript
 // worker/src/simple-room.ts
-import { GameRoom, ClientProxy } from '@roomkit/worker';
+import { Room, ClientProxy } from '@roomkit/worker';
 
 interface SimpleState {
   players: Array<{ id: string; name: string; x: number; y: number }>;
   round: number;
 }
 
-export class SimpleRoom extends GameRoom<SimpleState> {
+export class SimpleRoom extends Room<SimpleState> {
   async onCreate(options: Record<string, unknown>): Promise<void> {
     // 使用普通对象作为状态
     this.state = {
@@ -228,7 +228,7 @@ export class GameState extends State {
 // worker 使用
 import { GameState } from '@my-game/shared/states';
 
-export class MyRoom extends GameRoom<GameState> {
+export class MyRoom extends Room<GameState> {
   // ...
 }
 ```

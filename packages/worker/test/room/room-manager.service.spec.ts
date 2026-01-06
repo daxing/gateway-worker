@@ -3,14 +3,14 @@ import { RoomManagerService } from '../../src/room/room-manager.service';
 import { ConfigService } from '../../src/config/config.service';
 import { RedisService } from '../../src/redis/redis.service';
 import { RoomPersistenceService } from '../../src/room/room-persistence.service';
-import { GameRoom } from '../../src/room/game-room';
+import { Room } from '../../src/room/room-base';
 import { ClientProxy } from '../../src/room/client-proxy';
 import { MessageType } from '@roomkit/core';
 
 /**
  * 测试用房间实现
  */
-class MockGameRoom extends GameRoom {
+class MockGameRoom extends Room {
   async onCreate(): Promise<void> {}
   async onJoin(): Promise<void> {}
   async onLeave(): Promise<void> {}
@@ -181,7 +181,7 @@ describe('RoomManagerService', () => {
   });
 
   describe('joinRoom', () => {
-    let room: GameRoom;
+    let room: Room;
 
     beforeEach(async () => {
       room = (await service.createRoom('room-1', 'test', 4, {}, mockClient))!;
@@ -243,7 +243,7 @@ describe('RoomManagerService', () => {
   });
 
   describe('leaveRoom', () => {
-    let room: GameRoom;
+    let room: Room;
 
     beforeEach(async () => {
       room = (await service.createRoom('room-1', 'test', 4, {}, mockClient))!;
@@ -303,7 +303,7 @@ describe('RoomManagerService', () => {
   });
 
   describe('disposeRoom', () => {
-    let room: GameRoom;
+    let room: Room;
 
     beforeEach(async () => {
       room = (await service.createRoom('room-1', 'test', 4, {}, mockClient))!;

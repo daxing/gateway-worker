@@ -1,12 +1,12 @@
 /// <reference types="jest" />
-import { GameRoom } from '../../src/room/game-room';
+import { Room } from '../../src/room/room-base';
 import { ClientProxy } from '../../src/room/client-proxy';
 import { PlayerInfo } from '@roomkit/core';
 
 /**
  * 用于测试的具体房间实现
  */
-class TestRoom extends GameRoom {
+class TestRoom extends Room {
   public onCreateCalled = false;
   public onJoinCalled = false;
   public onLeaveCalled = false;

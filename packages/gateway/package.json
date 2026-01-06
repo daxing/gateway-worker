@@ -1,7 +1,17 @@
 {
   "name": "@roomkit/gateway",
   "version": "1.2.0",
-  "description": "WebSocket Gateway for Gateway-Worker Framework",
+  "description": "High-performance WebSocket Gateway server for multiplayer games and real-time applications",
+  "keywords": [
+    "websocket",
+    "gateway",
+    "multiplayer",
+    "game-server",
+    "real-time",
+    "scalable",
+    "redis",
+    "roomkit"
+  ],
   "main": "dist/src/index.js",
   "types": "dist/src/index.d.ts",
   "exports": {
@@ -49,10 +59,14 @@
     "typescript": "^5.3.0"
   },
   "keywords": [
-    "gateway",
     "websocket",
+    "gateway",
+    "multiplayer",
     "game-server",
-    "multiplayer"
+    "real-time",
+    "scalable",
+    "redis",
+    "roomkit"
   ],
   "license": "MIT",
   "repository": {

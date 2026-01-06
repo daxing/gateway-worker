@@ -1,7 +1,7 @@
 {
   "name": "@roomkit/core",
   "version": "1.2.0",
-  "description": "Core types and protocols for Gateway-Worker framework",
+  "description": "Core types, protocols and Redis utilities for RoomKit multiplayer framework",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

@@ -1,4 +1,4 @@
-import { GameRoom, ClientProxy } from '@roomkit/worker';
+import { Room, ClientProxy } from '@roomkit/worker';
 
 interface ChatMessage {
   userId: string;
@@ -15,7 +15,7 @@ interface ChatRoomState {
  * 简单聊天室实现
  * 注意：onCreate, onJoin, onLeave, onMessage, onDispose 都是可选方法
  */
-export class ChatRoom extends GameRoom<ChatRoomState> {
+export class ChatRoom extends Room<ChatRoomState> {
   /**
    * 房间创建时调用（可选）
    */

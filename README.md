@@ -88,9 +88,9 @@ console.log(`Gateway 运行在 ws://localhost:27100`);
 
 **2. 创建 Worker (worker.ts)**
 ```typescript
-import { createWorker, GameRoom } from '@roomkit/worker';
+import { createWorker, Room } from '@roomkit/worker';
 
-class ChatRoom extends GameRoom {
+class ChatRoom extends Room {
   // 所有生命周期方法都是可选的，只需实现你需要的
   async onMessage(client, msgType, payload) {
     // 广播消息给所有玩家
@@ -300,7 +300,7 @@ interface GameState {
   score: number;
 }
 
-class MyRoom extends GameRoom<GameState> {
+class MyRoom extends Room<GameState> {
   async onCreate() {
     this.state = { players: [], score: 0 };
   }
@@ -331,7 +331,7 @@ class GameState extends State {
 }
 
 // Worker 使用
-class MyRoom extends GameRoom<GameState> {
+class MyRoom extends Room<GameState> {
   async onCreate() {
     this.state = new GameState();
     this.state.startTracking();
@@ -409,7 +409,7 @@ const handlers = defineMessageHandlers<MyMessages>()({
 参考 [Colyseus](https://colyseus.io/) 设计：
 
 ```typescript
-class GameRoom {
+class Room {
   onCreate(options): Promise<void>
   onJoin(client, options): Promise<void>
   onMessage(client, msgId, payload): void
@@ -424,9 +424,9 @@ class GameRoom {
 
 ```typescript
 // packages/worker/src/room/rooms/my-game-room.ts
-import { GameRoom, ClientProxy } from '../game-room';
+import { Room, ClientProxy } from '../room-base';
 
-export class MyGameRoom extends GameRoom {
+export class MyGameRoom extends Room {
   private gameState = {
     players: new Map(),
     started: false,

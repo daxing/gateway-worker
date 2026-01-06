@@ -96,11 +96,11 @@ pnpm test:single
 ```typescript
 // 创建Worker
 import { createWorker } from '@roomkit/worker';
-import { MyGameRoom } from './my-game-room';
+import { MyRoom } from './my-room';
 
 const worker = await createWorker({
   redis: { host: 'localhost', port: 6379 },
-  rooms: { 'my-game': MyGameRoom },
+  rooms: { 'my-game': MyRoom },
   auth: async (token) => ({ valid: true, userId: token }),
 });
 

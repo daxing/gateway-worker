@@ -8,7 +8,8 @@
     "paths": {
       "@roomkit/shared": ["../shared/src"],
       "@roomkit/shared/*": ["../shared/src/*"]
-    }
+    },
+    "allowJs": true
   },
   "include": ["src/**/*", "test/**/*"],
   "exclude": ["node_modules", "dist"]

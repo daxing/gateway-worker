@@ -29,7 +29,7 @@ export { AuthContext, ServerError } from '@roomkit/core';
  * 类似 Colyseus 的 Room 设计
  * 支持 @roomkit/state 状态同步
  */
-export abstract class GameRoom<T = any> {
+export abstract class Room<T = any> {
   readonly roomId: string;
   readonly gameType: string;
   readonly maxPlayers: number;
@@ -369,7 +369,7 @@ export abstract class GameRoom<T = any> {
         return;
       } catch (e) {
         // 二进制编码失败，回退到 JSON
-        console.warn(`[GameRoom] Binary encoding failed, falling back to JSON:`, e);
+        console.warn(`[Room] Binary encoding failed, falling back to JSON:`, e);
       }
     }
     

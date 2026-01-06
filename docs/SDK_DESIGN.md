@@ -8,7 +8,7 @@
 ┌─────────────────────────────────────────────────────────────────┐
 │                     业务层 (开发者代码)                          │
 │  ┌──────────────────────┐    ┌──────────────────────┐          │
-│  │ GameRoom 子类实现      │    │ 前端游戏逻辑           │          │
+│  │ Room 子类实现      │    │ 前端游戏逻辑           │          │
 │  │ - onCreate/onJoin     │    │ - 状态渲染             │          │
 │  │ - onMessage          │    │ - 用户交互             │          │
 │  │ - 游戏规则            │    │ - 消息发送             │          │
@@ -19,7 +19,7 @@
 │                     框架层 (SDK提供)                            │
 │  ┌──────────────────────┐    ┌──────────────────────┐          │
 │  │ @roomkit/worker            │    │ @roomkit/client            │          │
-│  │ - GameRoom 基类        │    │ - Client              │          │
+│  │ - Room 基类        │    │ - Client              │          │
 │  │ - ClientProxy         │    │ - Room                │          │
 │  │ - createWorker()      │    │ - 消息路由             │          │
 │  └──────────────────────┘    └──────────────────────┘          │
@@ -60,11 +60,11 @@
 
 ### 核心类
 
-#### GameRoom<T>
+#### Room<T>
 房间基类，开发者需要继承实现业务逻辑。
 
 ```typescript
-import { GameRoom, ClientProxy } from '@roomkit/worker';
+import { Room, ClientProxy } from '@roomkit/worker';
 import { MessageId } from '@roomkit/core';
 
 // 定义状态类型
@@ -79,7 +79,7 @@ const GameMessageId = {
   GAME_EVENT: 3002,
 };
 
-class MyGameRoom extends GameRoom<MyGameState> {
+class MyRoom extends Room<MyGameState> {
   private state: MyGameState = { round: 0, players: [] };
 
   // 必须实现的生命周期方法
@@ -131,7 +131,7 @@ interface ClientProxy {
 
 ```typescript
 import { createWorker } from '@roomkit/worker';
-import { MyGameRoom } from './my-game-room';
+import { MyRoom } from './my-room';
 
 const worker = await createWorker({
   // 可选：Worker ID
@@ -142,7 +142,7 @@ const worker = await createWorker({
   
   // 注册房间类型
   rooms: {
-    'my-game': MyGameRoom,
+    'my-game': MyRoom,
   },
   
   // 可选：自定义认证

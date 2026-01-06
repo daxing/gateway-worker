@@ -9,9 +9,9 @@
  */
 
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
-import { RedisService } from '../redis/redis.service.js';
-import { RoomManagerService } from '../room/room-manager.service.js';
-import { ConfigService } from '../config/config.service.js';
+import { RedisService } from '../redis/redis.service';
+import { RoomManagerService } from '../room/room-manager.service';
+import { ConfigService } from '../config/config.service';
 
 export interface GracefulShutdownOptions {
   /** 优雅关闭超时时间（毫秒） */

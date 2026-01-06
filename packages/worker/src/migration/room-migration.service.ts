@@ -13,13 +13,13 @@
  */
 
 import { Injectable, Logger } from '@nestjs/common';
-import { RedisService } from '../redis/redis.service.js';
-import { ConfigService } from '../config/config.service.js';
-import { RoomPersistenceService } from '../room/room-persistence.service.js';
+import { RedisService } from '../redis/redis.service';
+import { ConfigService } from '../config/config.service';
+import { RoomPersistenceService } from '../room/room-persistence.service';
 import { RedisChannels } from '@roomkit/core';
 
 // 使用 TYPE import 避免循环依赖
-import type { RoomManagerService } from '../room/room-manager.service.js';
+import type { RoomManagerService } from '../room/room-manager.service';
 
 export interface MigrationRequest {
   roomId: string;

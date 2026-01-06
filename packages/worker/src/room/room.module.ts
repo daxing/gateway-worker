@@ -32,7 +32,7 @@ export class RoomModule {
   }
 }
 
-export { GameRoom } from './game-room';
+export { Room } from './room-base';
 export { ClientProxy } from './client-proxy';
 export { RoomManagerService } from './room-manager.service';
 export { MessageHandlerService } from './message-handler.service';

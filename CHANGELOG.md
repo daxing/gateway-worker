@@ -77,7 +77,7 @@ room.onMessage<EventMessage>('event', (message) => {
 ### ✨ 新特性
 
 - **简化的 API**: `createGateway()` 和 `createWorker()` 现在支持 `port` 快捷参数
-- **可选的生命周期方法**: `GameRoom` 的所有抽象方法现在都提供默认实现，不再强制要求实现
+- **可选的生命周期方法**: `Room`（原 `GameRoom`）的所有抽象方法现在都提供默认实现，不再强制要求实现
   - `onCreate()` - 可选
   - `onJoin()` - 可选
   - `onLeave()` - 可选
@@ -110,7 +110,7 @@ const gateway = await createGateway({
 });
 
 // Room 必须实现所有方法
-class MyRoom extends GameRoom {
+class MyRoom extends Room {
   abstract async onCreate() { ... }
   abstract async onJoin() { ... }
   abstract async onLeave() { ... }
@@ -128,7 +128,7 @@ const gateway = await createGateway({
 });
 
 // Room - 只需实现你需要的方法
-class MyRoom extends GameRoom {
+class MyRoom extends Room {
   async onMessage(client, msgType, payload) {
     // 只实现你需要的方法即可
   }

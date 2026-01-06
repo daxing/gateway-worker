@@ -6,9 +6,9 @@
  * 
  * @example
  * ```typescript
- * import { createWorker, GameRoom } from '@roomkit/worker';
+ * import { createWorker, Room } from '@roomkit/worker';
  * 
- * class PokerRoom extends GameRoom {
+ * class PokerRoom extends Room {
  *   onCreate(options) { }
  *   onJoin(client, options) { }
  *   onMessage(client, msgId, payload) { }
@@ -122,7 +122,7 @@ export async function createWorker(config: WorkerConfig): Promise<WorkerInstance
 }
 
 // Re-export core classes for user extension
-export { GameRoom } from './room/game-room';
+export { Room } from './room/room-base';
 export { ClientProxy } from './room/client-proxy';
 export * from './config/worker.config';
 export { WorkerModule } from './worker.module';

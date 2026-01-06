@@ -11,12 +11,12 @@ import {
 } from '@roomkit/core';
 import { ConfigService } from '../config/config.service';
 import { RedisService } from '../redis/redis.service';
-import { GameRoom } from './game-room';
+import { Room } from './room-base';
 import { ClientProxy } from './client-proxy';
 import { RoomPersistenceService } from './room-persistence.service';
 
 // 使用 TYPE import 避免循环依赖
-import type { RoomMigrationService } from '../migration/room-migration.service.js';
+import type { RoomMigrationService } from '../migration/room-migration.service';
 
 /**
  * 房间管理器
@@ -25,8 +25,8 @@ import type { RoomMigrationService } from '../migration/room-migration.service.j
 export class RoomManagerService implements OnModuleInit {
   private readonly logger = new Logger(RoomManagerService.name);
 
-  private rooms = new Map<string, GameRoom>();
-  private roomTypes = new Map<string, Type<GameRoom>>();
+  private rooms = new Map<string, Room>();
+  private roomTypes = new Map<string, Type<Room>>();
 
   constructor(
     private readonly configService: ConfigService,
@@ -63,7 +63,7 @@ export class RoomManagerService implements OnModuleInit {
   /**
    * 注册房间类型
    */
-  registerRoomType(gameType: string, roomClass: Type<GameRoom>): void {
+  registerRoomType(gameType: string, roomClass: Type<Room>): void {
     this.roomTypes.set(gameType, roomClass);
     this.logger.log(`Room type registered: ${gameType}`);
   }
@@ -84,7 +84,7 @@ export class RoomManagerService implements OnModuleInit {
     maxPlayers: number,
     config: Record<string, unknown>,
     creatorClient: ClientProxy,
-  ): Promise<GameRoom | null> {
+  ): Promise<Room | null> {
     // 检查房间数量限制
     if (this.rooms.size >= this.configService.maxRooms) {
       this.logger.warn('Max rooms reached');
@@ -134,7 +134,7 @@ export class RoomManagerService implements OnModuleInit {
   /**
    * 获取房间
    */
-  getRoom(roomId: string): GameRoom | undefined {
+  getRoom(roomId: string): Room | undefined {
     return this.rooms.get(roomId);
   }
 
@@ -152,7 +152,7 @@ export class RoomManagerService implements OnModuleInit {
    * @param context 认证上下文（可选）
    */
   async joinRoom(
-    room: GameRoom,
+    room: Room,
     client: ClientProxy,
     options: Record<string, unknown> = {},
     context?: AuthContext,
@@ -181,10 +181,10 @@ export class RoomManagerService implements OnModuleInit {
     };
 
     // 1. 静态认证（如果定义了）- 只验证权限，不设置 userId
-    const RoomClass = room.constructor as typeof GameRoom;
+    const RoomClass = room.constructor as typeof Room;
     let staticAuthData: unknown = undefined;
     
-    if (RoomClass.onAuth !== GameRoom.onAuth) {
+    if (RoomClass.onAuth !== Room.onAuth) {
       try {
         const token = (options as { token?: string }).token || '';
         staticAuthData = await RoomClass.onAuth(token, options, authContext);
@@ -282,7 +282,7 @@ export class RoomManagerService implements OnModuleInit {
   /**
    * 玩家离开房间
    */
-  async leaveRoom(room: GameRoom, userId: string, reason: string): Promise<void> {
+  async leaveRoom(room: Room, userId: string, reason: string): Promise<void> {
     const client = room.getPlayer(userId);
     if (!client) return;
 
@@ -362,7 +362,7 @@ export class RoomManagerService implements OnModuleInit {
   /**
    * 更新Redis中的房间信息
    */
-  private async updateRoomInRedis(room: GameRoom): Promise<void> {
+  private async updateRoomInRedis(room: Room): Promise<void> {
     const roomInfo = {
       roomId: room.roomId,
       gameType: room.gameType,
@@ -451,7 +451,7 @@ export class RoomManagerService implements OnModuleInit {
   /**
    * 获取所有房间
    */
-  getAllRooms(): Map<string, GameRoom> {
+  getAllRooms(): Map<string, Room> {
     return this.rooms;
   }
 
@@ -467,7 +467,7 @@ export class RoomManagerService implements OnModuleInit {
   /**
    * 从快照创建房间（用于迁移恢复）
    */
-  async createRoomFromSnapshot(snapshot: RoomSnapshot): Promise<GameRoom | null> {
+  async createRoomFromSnapshot(snapshot: RoomSnapshot): Promise<Room | null> {
     // 获取房间类型
     const RoomClass = this.roomTypes.get(snapshot.gameType);
     if (!RoomClass) {
@@ -500,7 +500,7 @@ export class RoomManagerService implements OnModuleInit {
    * 重建客户端代理（用于迁移恢复）
    */
   async rebuildClientProxy(
-    room: GameRoom,
+    room: Room,
     userId: string,
     gatewayId: string,
     connectionId: string,
@@ -635,7 +635,7 @@ export class RoomManagerService implements OnModuleInit {
   /**
    * 从快照恢复房间（用于迁移）
    */
-  async restoreRoom(snapshot: any): Promise<GameRoom | null> {
+  async restoreRoom(snapshot: any): Promise<Room | null> {
     const { roomId, state } = snapshot;
 
     // 检查房间是否已存在

@@ -1,4 +1,4 @@
-import { GameRoom } from '@roomkit/worker';
+import { Room } from '@roomkit/worker';
 import { ClientProxy } from '@roomkit/worker';
 import { MessageType } from '@roomkit/core';
 
@@ -10,7 +10,7 @@ import { MessageType } from '@roomkit/core';
  * 2. 使用 recordStateChange 触发持久化
  * 3. 可以验证状态恢复功能
  */
-export class EchoRoomWithPersistence extends GameRoom {
+export class EchoRoomWithPersistence extends Room {
   private messages: Array<{ userId: string; content: string; timestamp: number }> = [];
   private messageCount = 0;
 

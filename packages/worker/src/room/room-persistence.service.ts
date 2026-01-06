@@ -14,8 +14,8 @@
  */
 
 import { Injectable, Logger } from '@nestjs/common';
-import { RedisService } from '../redis/redis.service.js';
-import { ConfigService } from '../config/config.service.js';
+import { RedisService } from '../redis/redis.service';
+import { ConfigService } from '../config/config.service';
 
 export interface StateChangeEvent {
   type: string;

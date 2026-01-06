@@ -80,10 +80,10 @@ pnpm run test:all
 ### 后端开发者视角（@roomkit/worker）
 
 ```typescript
-import { createWorker, GameRoom, ClientProxy, MessageId } from '@roomkit/worker';
+import { createWorker, Room, ClientProxy, MessageId } from '@roomkit/worker';
 
 // 1. 定义房间类（只需实现业务逻辑）
-class MyRoom extends GameRoom<MyState> {
+class MyRoom extends Room<MyState> {
   async onCreate(options) { /* 初始化 */ }
   async onJoin(client, options) { /* 玩家加入 */ }
   async onMessage(client, msgId, payload) { /* 处理消息 */ }
@@ -126,7 +126,7 @@ room.send(3001, { action: 'test' });
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                      业务层 (用户代码)                        │
-│  - GameRoom 子类实现                                         │
+│  - Room 子类实现（原 GameRoom）                              │
 │  - 消息处理逻辑                                              │
 │  - 游戏状态管理                                              │
 └─────────────────────────────────────────────────────────────┘

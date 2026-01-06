@@ -7,7 +7,7 @@
  * 3. 覆盖核心功能 - 消息收发、状态同步、玩家管理
  */
 
-import { GameRoom, ClientProxy } from '@roomkit/worker';
+import { Room, ClientProxy } from '@roomkit/worker';
 import { MessageType } from '@roomkit/core';
 import {
   TestMessageType,
@@ -36,7 +36,7 @@ const log = (tag: string, msg: string, ...args: any[]) => {
  * - 消息广播：玩家间消息传递
  * - Ping/Pong：延迟测试
  */
-export class TestRoom extends GameRoom<TestRoomState> {
+export class TestRoom extends Room<TestRoomState> {
   protected state: TestRoomState;
   private messageIdCounter = 0;
 

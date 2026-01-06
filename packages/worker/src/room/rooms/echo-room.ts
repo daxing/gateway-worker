@@ -1,4 +1,4 @@
-import { GameRoom } from '../game-room';
+import { Room } from '../room-base';
 import { ClientProxy } from '../client-proxy';
 import { MessageType } from '@roomkit/core';
 
@@ -6,7 +6,7 @@ import { MessageType } from '@roomkit/core';
  * EchoRoom - 示例游戏房间
  * 简单地将收到的消息广播给房间内所有玩家
  */
-export class EchoRoom extends GameRoom {
+export class EchoRoom extends Room {
   private messageHistory: Array<{ userId: string; message: string; timestamp: number }> = [];
   private maxHistorySize = 100;
 

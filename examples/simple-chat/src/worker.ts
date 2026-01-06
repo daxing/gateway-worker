@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { createWorker } from '@roomkit/worker';
 import { ChatRoom } from './chat-room';
-import { BattleRoom } from './game-room';
+import { GameRoom } from './game-room';
 
 async function main() {
   const worker = await createWorker({
@@ -11,8 +11,8 @@ async function main() {
       password: process.env.REDIS_PASSWORD,
     },
     rooms: {
-      chat: ChatRoom,      // JSON 状态同步示例
-      game: BattleRoom,    // @roomkit/state 二进制状态同步示例
+      chat: ChatRoom,
+      game: GameRoom,
     },
   });
 
@@ -20,7 +20,7 @@ async function main() {
   console.log('🔧 Worker is running');
   console.log(`📦 Registered rooms: ${worker.gameTypes.join(', ')}`);
   console.log('   - chat: JSON state sync (simple, good for chat/lobby)');
-  console.log('   - game: Binary state sync with @roomkit/state (high-performance)');
+  console.log('   - game: JSON state sync (battle room demo)');
   console.log(`🔧 Admin API: http://localhost:${worker.adminPort}`);
 }
 

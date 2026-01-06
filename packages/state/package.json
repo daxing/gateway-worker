@@ -30,7 +30,7 @@
     "dev": "tsc --watch",
     "clean": "rm -rf dist dist-examples",
     "benchmark": "pnpm build:examples && node dist-examples/benchmarks/performance.js",
-    "test": "jest"
+    "test": "jest --passWithNoTests"
   },
   "keywords": [
     "state",

@@ -1,5 +1,5 @@
 /// <reference types="jest" />
-import { GameRoom } from '../../src/room/game-room';
+import { Room } from '../../src/room/room-base';
 import { ClientProxy } from '../../src/room/client-proxy';
 import { RoomSnapshot, PlayerInfo } from '@roomkit/core';
 
@@ -15,7 +15,7 @@ interface TestGameState {
 /**
  * 测试用房间实现 - 带有可序列化的游戏状态
  */
-class TestRoom extends GameRoom {
+class TestRoom extends Room {
   private gameState: TestGameState = {
     round: 0,
     scores: {},
@@ -78,7 +78,7 @@ class TestRoom extends GameRoom {
   }
 }
 
-describe('GameRoom Migration', () => {
+describe('Room Migration', () => {
   let room: TestRoom;
   const workerId = 'worker-test-1';
 
