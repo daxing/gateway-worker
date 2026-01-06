@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import 'dotenv/config';
 import { createWorker } from '@roomkit/worker';
 import { TicTacToeRoom } from './rooms/TicTacToeRoom.js';
+import { StateExampleRoom } from './rooms/StateExampleRoom.js';
 
 async function main() {
   const worker = await createWorker({
@@ -13,6 +14,7 @@ async function main() {
     },
     rooms: {
       tictactoe: TicTacToeRoom,
+      state_example: StateExampleRoom,
     },
     admin: {
       port: 28200,
