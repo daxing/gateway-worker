@@ -5,6 +5,7 @@ import { ChatRoom } from './rooms/ChatRoom.js';
 
 async function main() {
   const worker = await createWorker({
+    id: 'worker-1',
     redis: {
       host: process.env.REDIS_HOST || 'localhost',
       port: parseInt(process.env.REDIS_PORT || '6379'),

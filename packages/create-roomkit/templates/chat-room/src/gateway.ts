@@ -4,6 +4,7 @@ import { createGateway } from '@roomkit/gateway';
 
 async function main() {
   const gateway = await createGateway({
+    id: 'gateway-1',
     redis: {
       host: process.env.REDIS_HOST || 'localhost',
       port: parseInt(process.env.REDIS_PORT || '6379'),

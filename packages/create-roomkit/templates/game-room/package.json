@@ -12,10 +12,10 @@
     "start:worker": "node dist/worker.js"
   },
   "dependencies": {
-    "@roomkit/gateway": "^1.3.0",
-    "@roomkit/worker": "^1.3.0",
-    "@roomkit/client": "^1.3.0",
-    "@roomkit/core": "^1.3.0",
+    "@roomkit/gateway": "^1.3.1",
+    "@roomkit/worker": "^1.3.1",
+    "@roomkit/client": "^1.3.1",
+    "@roomkit/core": "^1.3.1",
     "dotenv": "^16.1.4",
     "reflect-metadata": "^0.2.0"
   },
