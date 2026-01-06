@@ -3,6 +3,7 @@ module.exports = {
   rootDir: '.',
   testRegex: '(test|src)/.*\\.spec\\.ts$',
   testPathIgnorePatterns: ['/node_modules/', '/e2e/'],  // 默认忽略e2e测试
+  transformIgnorePatterns: ['/node_modules/(?!@roomkit/)'],
   transform: {
     '^.+\\.(t|j)s$': [
       'ts-jest',
@@ -15,8 +16,10 @@ module.exports = {
   coverageDirectory: './coverage',
   testEnvironment: 'node',
   moduleNameMapper: {
-    '^@gw/shared$': '<rootDir>/../shared/src',
-    '^@gw/shared/(.*)$': '<rootDir>/../shared/src/$1',
+    '^@roomkit/core$': '<rootDir>/../core/src',
+    '^@roomkit/core/(.*)$': '<rootDir>/../core/src/$1',
+    '^@roomkit/shared$': '<rootDir>/../shared/src',
+    '^@roomkit/shared/(.*)$': '<rootDir>/../shared/src/$1',
   },
   setupFilesAfterEnv: ['<rootDir>/test/setup.ts'],
   roots: ['<rootDir>/src', '<rootDir>/test'],

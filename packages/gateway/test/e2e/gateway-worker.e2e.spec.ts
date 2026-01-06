@@ -2,6 +2,8 @@
 /**
  * Gateway-Worker 端到端集成测试
  * 测试完整的消息流：Client -> Gateway -> Redis -> Worker -> Redis -> Gateway -> Client
+ * 
+ * 使用 MessageType 字符串格式和 reqId 匹配
  */
 import * as dotenv from 'dotenv';
 import * as path from 'path';
@@ -14,7 +16,7 @@ import { INestApplication } from '@nestjs/common';
 import WebSocket from 'ws';
 import Redis from 'ioredis';
 import { GatewayModule } from '../../src/gateway.module';
-import { MessageId } from '@gw/shared';
+import { MessageType } from '@roomkit/core';
 
 // 模拟Worker服务
 class MockWorkerService {
@@ -95,17 +97,18 @@ class MockWorkerService {
   }
 
   private async handleCreateRoom(msg: any): Promise<void> {
-    const { gatewayId, connectionId, payload } = msg;
+    const { gatewayId, connectionId, payload, requestId } = msg;
     const roomId = payload.roomId || `room_${Date.now()}`;
 
     // 注册房间到Worker的映射
-    await this.redisClient.set(`gf:room:${roomId}:worker`, this.workerId);
+    await this.redisClient.set(`gw:room-worker:${roomId}`, this.workerId);
 
     const response = {
       type: 'client-response',
       workerId: this.workerId,
       connectionId,
-      msgId: MessageId.CREATE_ROOM_RES,
+      requestId,
+      msgType: MessageType.MSG_ROOM_CREATE_OK,
       payload: {
         success: true,
         roomId,
@@ -115,23 +118,24 @@ class MockWorkerService {
     };
 
     await this.redisClient.publish(
-      `gf:rpc:gateway:${gatewayId}`,
+      `gw:rpc:gateway:${gatewayId}`,
       JSON.stringify(response),
     );
   }
 
   private async handleJoinRoom(msg: any): Promise<void> {
-    const { gatewayId, connectionId, userId, payload } = msg;
+    const { gatewayId, connectionId, userId, payload, requestId } = msg;
     const { roomId } = payload;
 
     // 验证房间是否存在
-    const workerId = await this.redisClient.get(`gf:room:${roomId}:worker`);
+    const workerId = await this.redisClient.get(`gw:room-worker:${roomId}`);
     if (!workerId) {
       const errorResponse = {
         type: 'client-response',
         workerId: this.workerId,
         connectionId,
-        msgId: MessageId.ERROR,
+        requestId,
+        msgType: MessageType.MSG_ERROR,
         payload: {
           error: 'ROOM_NOT_FOUND',
           message: 'Room does not exist',
@@ -139,7 +143,7 @@ class MockWorkerService {
         timestamp: Date.now(),
       };
       await this.redisClient.publish(
-        `gf:rpc:gateway:${gatewayId}`,
+        `gw:rpc:gateway:${gatewayId}`,
         JSON.stringify(errorResponse),
       );
       return;
@@ -147,7 +151,7 @@ class MockWorkerService {
 
     // 添加成员到房间
     await this.redisClient.hset(
-      `gf:room:${roomId}:members`,
+      `gw:room:${roomId}:members`,
       userId,
       JSON.stringify({ gatewayId, connectionId, joinedAt: Date.now() }),
     );
@@ -157,7 +161,8 @@ class MockWorkerService {
       type: 'client-response',
       workerId: this.workerId,
       connectionId,
-      msgId: MessageId.JOIN_ROOM_RES,
+      requestId,
+      msgType: MessageType.MSG_ROOM_JOIN_OK,
       payload: {
         success: true,
         roomId,
@@ -167,7 +172,7 @@ class MockWorkerService {
     };
 
     await this.redisClient.publish(
-      `gf:rpc:gateway:${gatewayId}`,
+      `gw:rpc:gateway:${gatewayId}`,
       JSON.stringify(response),
     );
 
@@ -176,7 +181,7 @@ class MockWorkerService {
       type: 'room-broadcast',
       workerId: this.workerId,
       roomId,
-      msgId: MessageId.PLAYER_JOINED,
+      msgType: MessageType.MSG_PLAYER_JOINED,
       payload: {
         userId,
         timestamp: Date.now(),
@@ -185,18 +190,19 @@ class MockWorkerService {
       timestamp: Date.now(),
     };
 
-    await this.redisClient.publish('gf:broadcast', JSON.stringify(broadcastMsg));
+    await this.redisClient.publish('gw:broadcast', JSON.stringify(broadcastMsg));
   }
 
   private async handleClientMessage(msg: any): Promise<void> {
-    const { gatewayId, connectionId, msgId, payload } = msg;
+    const { gatewayId, connectionId, msgType, payload, requestId } = msg;
 
     // 简单回显消息
     const response = {
       type: 'client-response',
       workerId: this.workerId,
       connectionId,
-      msgId: msgId + 1, // 响应ID = 请求ID + 1
+      requestId,
+      msgType: `${msgType}:response`,
       payload: {
         echo: payload,
         serverTime: Date.now(),
@@ -205,13 +211,13 @@ class MockWorkerService {
     };
 
     await this.redisClient.publish(
-      `gf:rpc:gateway:${gatewayId}`,
+      `gw:rpc:gateway:${gatewayId}`,
       JSON.stringify(response),
     );
   }
 
   private async getRoomPlayers(roomId: string): Promise<any[]> {
-    const members = await this.redisClient.hgetall(`gf:room:${roomId}:members`);
+    const members = await this.redisClient.hgetall(`gw:room:${roomId}:members`);
     return Object.entries(members).map(([userId, data]) => ({
       userId,
       ...JSON.parse(data),
@@ -221,16 +227,17 @@ class MockWorkerService {
   async stop(): Promise<void> {
     await this.redisSub.unsubscribe();
     await this.redisSub.quit();
-    await this.redisClient.del(`gf:worker:${this.workerId}`);
+    await this.redisClient.del(`gw:worker:${this.workerId}`);
     await this.redisClient.quit();
   }
 }
 
-// 测试客户端
+// 测试客户端（使用 MessageType 和 reqId）
 class TestClient {
   private ws: WebSocket | null = null;
   private messages: any[] = [];
-  private messageResolvers = new Map<number, (msg: any) => void>();
+  private reqCounter = 0;
+  private pendingRequests = new Map<string, (msg: any) => void>();
 
   async connect(url: string): Promise<void> {
     return new Promise((resolve, reject) => {
@@ -242,35 +249,41 @@ class TestClient {
         const msg = JSON.parse(data.toString());
         this.messages.push(msg);
         
-        const resolver = this.messageResolvers.get(msg.msgId);
-        if (resolver) {
+        // 通过 reqId 匹配响应
+        if (msg.reqId && this.pendingRequests.has(msg.reqId)) {
+          const resolver = this.pendingRequests.get(msg.reqId)!;
           resolver(msg);
-          this.messageResolvers.delete(msg.msgId);
+          this.pendingRequests.delete(msg.reqId);
         }
       });
     });
   }
 
-  send(msgId: number, payload: any): void {
+  send(msgType: string, payload: any, reqId?: string): void {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
       throw new Error('WebSocket not connected');
     }
-    this.ws.send(JSON.stringify({ msgId, payload }));
+    const message = reqId 
+      ? { msgType, payload, reqId }
+      : { msgType, payload };
+    this.ws.send(JSON.stringify(message));
   }
 
-  async sendAndWait(msgId: number, payload: any, expectedResMsgId: number, timeout = 5000): Promise<any> {
+  async sendAndWait(msgType: string, payload: any, timeout = 5000): Promise<any> {
     return new Promise((resolve, reject) => {
+      const reqId = `req_${++this.reqCounter}`;
+      
       const timer = setTimeout(() => {
-        this.messageResolvers.delete(expectedResMsgId);
-        reject(new Error(`Timeout waiting for message ${expectedResMsgId}`));
+        this.pendingRequests.delete(reqId);
+        reject(new Error(`Timeout waiting for response to ${msgType}`));
       }, timeout);
 
-      this.messageResolvers.set(expectedResMsgId, (msg) => {
+      this.pendingRequests.set(reqId, (msg) => {
         clearTimeout(timer);
         resolve(msg);
       });
 
-      this.send(msgId, payload);
+      this.send(msgType, payload, reqId);
     });
   }
 
@@ -328,13 +341,13 @@ describe('Gateway-Worker E2E Tests', () => {
 
   beforeEach(async () => {
     // 清理测试数据
-    const keys = await redis.keys('gf:*');
+    const keys = await redis.keys('gw:*');
     if (keys.length > 0) {
       await redis.del(...keys);
     }
     // 重新注册Worker
     await redis.hset(
-      `gf:worker:${workerId}`,
+      `gw:worker:${workerId}`,
       'status',
       'active',
       'connectedAt',
@@ -348,9 +361,8 @@ describe('Gateway-Worker E2E Tests', () => {
       await client.connect(gatewayUrl);
 
       const authRes = await client.sendAndWait(
-        MessageId.AUTH_REQ,
+        MessageType.MSG_AUTH,
         { token: 'token_test123' },
-        MessageId.AUTH_RES,
       );
 
       expect(authRes.payload.success).toBe(true);
@@ -364,9 +376,8 @@ describe('Gateway-Worker E2E Tests', () => {
       await client.connect(gatewayUrl);
 
       const authRes = await client.sendAndWait(
-        MessageId.AUTH_REQ,
+        MessageType.MSG_AUTH,
         { token: 'invalid' },
-        MessageId.AUTH_RES,
       );
 
       expect(authRes.payload.success).toBe(false);
@@ -383,16 +394,14 @@ describe('Gateway-Worker E2E Tests', () => {
 
       // 先鉴权
       await client.sendAndWait(
-        MessageId.AUTH_REQ,
+        MessageType.MSG_AUTH,
         { token: 'token_test123' },
-        MessageId.AUTH_RES,
       );
 
       // 创建房间
       const createRes = await client.sendAndWait(
-        MessageId.CREATE_ROOM_REQ,
+        MessageType.MSG_ROOM_CREATE,
         { gameType: 'test', maxPlayers: 4 },
-        MessageId.CREATE_ROOM_RES,
       );
 
       expect(createRes.payload.success).toBe(true);
@@ -411,33 +420,29 @@ describe('Gateway-Worker E2E Tests', () => {
 
       // Client1 鉴权并创建房间
       await client1.sendAndWait(
-        MessageId.AUTH_REQ,
+        MessageType.MSG_AUTH,
         { token: 'token_user1' },
-        MessageId.AUTH_RES,
       );
 
       const createRes = await client1.sendAndWait(
-        MessageId.CREATE_ROOM_REQ,
+        MessageType.MSG_ROOM_CREATE,
         { roomId: 'test-room-123', gameType: 'test', maxPlayers: 4 },
-        MessageId.CREATE_ROOM_RES,
       );
 
       const roomId = createRes.payload.roomId;
 
       // Client2 鉴权并加入房间
       await client2.sendAndWait(
-        MessageId.AUTH_REQ,
+        MessageType.MSG_AUTH,
         { token: 'token_user2' },
-        MessageId.AUTH_RES,
       );
 
       client1.clearMessages();
       client2.clearMessages();
 
       const joinRes = await client2.sendAndWait(
-        MessageId.JOIN_ROOM_REQ,
+        MessageType.MSG_ROOM_JOIN,
         { roomId },
-        MessageId.JOIN_ROOM_RES,
       );
 
       expect(joinRes.payload.success).toBe(true);
@@ -449,7 +454,7 @@ describe('Gateway-Worker E2E Tests', () => {
       // Client1 应该收到玩家加入的广播
       const client1Messages = client1.getMessages();
       const joinBroadcast = client1Messages.find(
-        (msg) => msg.msgId === MessageId.PLAYER_JOINED,
+        (msg) => msg.msgType === MessageType.MSG_PLAYER_JOINED,
       );
       expect(joinBroadcast).toBeDefined();
       expect(joinBroadcast.payload.userId).toBe('user_user2');
@@ -466,26 +471,23 @@ describe('Gateway-Worker E2E Tests', () => {
 
       // 鉴权
       await client.sendAndWait(
-        MessageId.AUTH_REQ,
+        MessageType.MSG_AUTH,
         { token: 'token_test123' },
-        MessageId.AUTH_RES,
       );
 
       // 创建房间
       await client.sendAndWait(
-        MessageId.CREATE_ROOM_REQ,
+        MessageType.MSG_ROOM_CREATE,
         { gameType: 'test', maxPlayers: 4 },
-        MessageId.CREATE_ROOM_RES,
       );
 
       // 发送自定义消息
-      const customMsgId = 3001;
+      const customMsgType = 'custom:test';
       const customPayload = { action: 'test', data: 'hello' };
 
       const response = await client.sendAndWait(
-        customMsgId,
+        customMsgType,
         customPayload,
-        customMsgId + 1,
       );
 
       expect(response.payload.echo).toEqual(customPayload);
@@ -502,9 +504,8 @@ describe('Gateway-Worker E2E Tests', () => {
 
       const timestamp = Date.now();
       const heartbeatRes = await client.sendAndWait(
-        MessageId.HEARTBEAT,
+        MessageType.MSG_HEARTBEAT,
         { timestamp },
-        MessageId.HEARTBEAT_ACK,
       );
 
       expect(heartbeatRes.payload.timestamp).toBe(timestamp);
@@ -529,9 +530,8 @@ describe('Gateway-Worker E2E Tests', () => {
       // 所有客户端同时鉴权
       const authPromises = clients.map((client, i) =>
         client.sendAndWait(
-          MessageId.AUTH_REQ,
+          MessageType.MSG_AUTH,
           { token: `token_user${i}` },
-          MessageId.AUTH_RES,
         ),
       );
 

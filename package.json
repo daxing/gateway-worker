@@ -1,30 +1,30 @@
 {
-  "name": "gateway-worker-lab",
-  "version": "1.0.0",
+  "name": "gateway-worker",
+  "version": "1.3.1",
   "private": true,
-  "description": "Gateway-Worker 分布式游戏服务器框架",
+  "description": "Gateway-Worker: A scalable distributed game server framework",
   "scripts": {
     "build": "pnpm -r build",
-    "build:shared": "pnpm --filter @gw/shared build",
-    "dev:redis": "docker compose -f docker-compose.dev.yml up -d",
-    "dev:gateway": "pnpm --filter @gw/gateway dev",
-    "dev:worker": "pnpm --filter @gw/worker dev",
-    "start:gateway": "pnpm --filter @gw/gateway start:prod",
-    "start:worker": "pnpm --filter @gw/worker start:prod",
+    "build:core": "pnpm --filter @roomkit/core build",
+    "dev:gateway": "pnpm --filter @roomkit/gateway dev",
+    "dev:worker": "pnpm --filter @roomkit/worker dev",
+    "start:gateway": "pnpm --filter @roomkit/gateway start:prod",
+    "start:worker": "pnpm --filter @roomkit/worker start:prod",
     "lint": "pnpm -r lint",
     "test": "pnpm -r test",
-    "test:e2e": "pnpm --filter @gw/gateway test e2e",
-    "test:load": "ts-node scripts/load-test.ts",
     "clean": "pnpm -r clean",
-    "docker:up": "docker compose up -d",
-    "docker:down": "docker compose down",
-    "docker:build": "docker compose build",
-    "docker:prod:up": "docker compose -f docker-compose.prod.yml up -d",
-    "docker:prod:down": "docker compose -f docker-compose.prod.yml down",
-    "docker:prod:build": "docker compose -f docker-compose.prod.yml build"
+    "example:blackjack": "pnpm --filter @roomkit/example-blackjack dev",
+    "version:sync": "bash scripts/sync-versions.sh",
+    "publish:packages": "bash scripts/publish.sh",
+    "prepublish:check": "bash scripts/prepublish-check.sh",
+    "prepublishOnly": "pnpm build && pnpm test"
   },
   "devDependencies": {
+    "@babel/core": "^7.28.5",
+    "@babel/preset-env": "^7.28.5",
+    "@babel/preset-typescript": "^7.28.5",
     "@types/ws": "^8.18.1",
+    "babel-jest": "^30.2.0",
     "ts-node": "^10.9.2",
     "typescript": "^5.3.0",
     "ws": "^8.18.3"
@@ -35,6 +35,14 @@
   },
   "dependencies": {
     "dotenv": "^17.2.3",
-    "prom-client": "^15.1.3"
-  }
+    "zod": "^4.2.1"
+  },
+  "keywords": [
+    "game-server",
+    "websocket",
+    "multiplayer",
+    "distributed",
+    "redis"
+  ],
+  "license": "MIT"
 }

@@ -3,7 +3,7 @@ import { ConfigService } from '../config/config.service';
 import { ConnectionService } from '../connection/connection.service';
 import { RedisService } from '../redis/redis.service';
 import { RateLimiterService } from '../ratelimit/rate-limiter.service';
-import { MessageId } from '@gw/shared';
+import { MessageType } from '@roomkit/core';
 
 /**
  * Gateway Admin 服务
@@ -73,6 +73,7 @@ export class AdminService {
       userId?: string;
       status: string;
       currentRoom?: string;
+      rooms?: string[];
       lastActivity: number;
       createdAt: number;
       age: number;
@@ -84,6 +85,7 @@ export class AdminService {
         userId: conn.userId,
         status: conn.status,
         currentRoom: conn.currentRoom,
+        rooms: conn.rooms ? [...conn.rooms] : [],
         lastActivity: conn.lastActivity,
         createdAt: conn.createdAt,
         age: Date.now() - conn.createdAt,
@@ -229,7 +231,7 @@ export class AdminService {
     }
 
     // 先发送踢出消息
-    this.connectionService.send(connectionId, MessageId.ERROR, {
+    this.connectionService.sendByType(connectionId, MessageType.KICK_NOTIFY, {
       error: 'KICKED',
       reason: reason || 'admin_kick',
     });

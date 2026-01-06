@@ -2,14 +2,15 @@
 import { RoomManagerService } from '../../src/room/room-manager.service';
 import { ConfigService } from '../../src/config/config.service';
 import { RedisService } from '../../src/redis/redis.service';
-import { GameRoom } from '../../src/room/game-room';
+import { RoomPersistenceService } from '../../src/room/room-persistence.service';
+import { Room } from '../../src/room/room-base';
 import { ClientProxy } from '../../src/room/client-proxy';
-import { MessageId } from '@gw/shared';
+import { MessageType } from '@roomkit/core';
 
 /**
  * 测试用房间实现
  */
-class MockGameRoom extends GameRoom {
+class MockGameRoom extends Room {
   async onCreate(): Promise<void> {}
   async onJoin(): Promise<void> {}
   async onLeave(): Promise<void> {}
@@ -21,6 +22,7 @@ describe('RoomManagerService', () => {
   let service: RoomManagerService;
   let configService: jest.Mocked<ConfigService>;
   let redisService: jest.Mocked<RedisService>;
+  let persistenceService: jest.Mocked<RoomPersistenceService>;
   let mockClient: jest.Mocked<ClientProxy>;
 
   const workerId = 'worker-test-001';
@@ -44,7 +46,14 @@ describe('RoomManagerService', () => {
       updateStats: jest.fn().mockResolvedValue(undefined),
     } as unknown as jest.Mocked<RedisService>;
 
-    service = new RoomManagerService(configService, redisService);
+    persistenceService = {
+      startPersistence: jest.fn().mockResolvedValue(undefined),
+      stopPersistence: jest.fn().mockResolvedValue(undefined),
+      recordEvent: jest.fn(),
+      cleanupRoomData: jest.fn().mockResolvedValue(undefined),
+    } as unknown as jest.Mocked<RoomPersistenceService>;
+
+    service = new RoomManagerService(configService, redisService, persistenceService);
 
     // 注册测试房间类型
     service.registerRoomType('test', MockGameRoom);
@@ -134,7 +143,13 @@ describe('RoomManagerService', () => {
         workerId: workerId,
         maxRooms: 1,
       } as jest.Mocked<ConfigService>;
-      const limitedService = new RoomManagerService(limitedConfigService, redisService);
+      const limitedPersistenceService = {
+        startPersistence: jest.fn().mockResolvedValue(undefined),
+        stopPersistence: jest.fn().mockResolvedValue(undefined),
+        recordEvent: jest.fn(),
+        cleanupRoomData: jest.fn().mockResolvedValue(undefined),
+      } as unknown as jest.Mocked<RoomPersistenceService>;
+      const limitedService = new RoomManagerService(limitedConfigService, redisService, limitedPersistenceService);
       limitedService.registerRoomType('test', MockGameRoom);
 
       await limitedService.createRoom('room-1', 'test', 4, {}, mockClient);
@@ -166,7 +181,7 @@ describe('RoomManagerService', () => {
   });
 
   describe('joinRoom', () => {
-    let room: GameRoom;
+    let room: Room;
 
     beforeEach(async () => {
       room = (await service.createRoom('room-1', 'test', 4, {}, mockClient))!;
@@ -228,7 +243,7 @@ describe('RoomManagerService', () => {
   });
 
   describe('leaveRoom', () => {
-    let room: GameRoom;
+    let room: Room;
 
     beforeEach(async () => {
       room = (await service.createRoom('room-1', 'test', 4, {}, mockClient))!;
@@ -288,7 +303,7 @@ describe('RoomManagerService', () => {
   });
 
   describe('disposeRoom', () => {
-    let room: GameRoom;
+    let room: Room;
 
     beforeEach(async () => {
       room = (await service.createRoom('room-1', 'test', 4, {}, mockClient))!;
@@ -314,7 +329,7 @@ describe('RoomManagerService', () => {
       await service.disposeRoom('room-1');
 
       expect(mockClient.send).toHaveBeenCalledWith(
-        MessageId.ROOM_CLOSING,
+        MessageType.ROOM_CLOSING,
         { reason: 'disposed' },
       );
     });

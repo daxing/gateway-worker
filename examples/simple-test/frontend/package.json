@@ -1,0 +1,13 @@
+{
+  "name": "@example/simple-test-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Gateway-Worker 测试前端界面",
+  "scripts": {
+    "start": "npx serve -p 3000 .",
+    "dev": "npx serve -p 3000 ."
+  },
+  "devDependencies": {
+    "serve": "^14.2.0"
+  }
+}

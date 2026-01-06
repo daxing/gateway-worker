@@ -1,0 +1,45 @@
+# Development files
+src/
+benchmarks/
+docs/
+examples/
+*.test.ts
+*.spec.ts
+*.test.js
+*.spec.js
+
+# Build config
+tsconfig.json
+tsconfig.*.json
+jest.config.js
+
+# Development tools
+.env
+.env.*
+
+# Git
+.git
+.gitignore
+.gitattributes
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Dependencies
+node_modules/
+
+# Misc
+.DS_Store
+coverage/
+.nyc_output/
+*.tgz
+dist-examples/

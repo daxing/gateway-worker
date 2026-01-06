@@ -1,6 +1,6 @@
 /**
  * Jest E2E 测试配置
- * 运行: pnpm --filter @gw/gateway test:e2e
+ * 运行: pnpm --filter @roomkit/gateway test:e2e
  */
 module.exports = {
   moduleFileExtensions: ['js', 'json', 'ts'],
@@ -16,8 +16,8 @@ module.exports = {
   },
   testEnvironment: 'node',
   moduleNameMapper: {
-    '^@gw/shared$': '<rootDir>/../shared/src',
-    '^@gw/shared/(.*)$': '<rootDir>/../shared/src/$1',
+    '^@roomkit/shared$': '<rootDir>/../shared/src',
+    '^@roomkit/shared/(.*)$': '<rootDir>/../shared/src/$1',
   },
   setupFilesAfterEnv: ['<rootDir>/test/setup.ts'],
   roots: ['<rootDir>/test/e2e'],

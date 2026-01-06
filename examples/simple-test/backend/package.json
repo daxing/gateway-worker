@@ -1,0 +1,27 @@
+{
+  "name": "simple-test-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Simple test example for Gateway-Worker framework validation",
+  "scripts": {
+    "dev": "tsx watch src/worker.ts",
+    "start": "tsx src/worker.ts",
+    "build": "tsc",
+    "test:single": "tsx ../client/test-single.ts",
+    "test:multi": "tsx ../client/test-multi.ts",
+    "test:state": "tsx ../client/test-state-sync.ts",
+    "test:reconnect": "tsx ../client/test-reconnect.ts",
+    "test:all": "tsx ../client/run-all-tests.ts"
+  },
+  "dependencies": {
+    "@roomkit/core": "workspace:*",
+    "@roomkit/worker": "workspace:*",
+    "dotenv": "^16.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.0",
+    "tsx": "^4.6.0",
+    "typescript": "^5.3.2"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "name": "simple-test-client",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Simple test client for Gateway-Worker framework validation",
+  "scripts": {
+    "test:single": "tsx test-single.ts",
+    "test:multi": "tsx test-multi.ts",
+    "test:state": "tsx test-state-sync.ts",
+    "test:reconnect": "tsx test-reconnect.ts",
+    "test:persistence": "tsx test-persistence.ts",
+    "test:all": "tsx run-all-tests.ts"
+  },
+  "dependencies": {
+    "@roomkit/client": "workspace:*",
+    "@roomkit/core": "workspace:*",
+    "ioredis": "^5.3.2",
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.0",
+    "@types/ws": "^8.5.10",
+    "tsx": "^4.6.0",
+    "typescript": "^5.3.2"
+  }
+}

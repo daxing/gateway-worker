@@ -1,7 +1,25 @@
 {
-  "name": "@gw/gateway",
-  "version": "1.0.0",
-  "private": true,
+  "name": "@roomkit/gateway",
+  "version": "1.3.1",
+  "description": "High-performance WebSocket Gateway server for multiplayer games and real-time applications",
+  "keywords": [
+    "websocket",
+    "gateway",
+    "multiplayer",
+    "game-server",
+    "real-time",
+    "scalable",
+    "redis",
+    "roomkit"
+  ],
+  "main": "dist/src/index.js",
+  "types": "dist/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "default": "./dist/src/index.js"
+    }
+  },
   "scripts": {
     "build": "nest build",
     "dev": "nest start --watch",
@@ -13,13 +31,14 @@
     "clean": "rimraf dist"
   },
   "dependencies": {
-    "@gw/shared": "workspace:*",
+    "@roomkit/core": "workspace:*",
     "@nestjs/common": "^10.3.0",
     "@nestjs/core": "^10.3.0",
     "@nestjs/platform-express": "^11.1.9",
-    "@nestjs/platform-ws": "^10.3.0",
-    "@nestjs/websockets": "^10.3.0",
+    "@nestjs/platform-ws": "^10.4.20",
+    "@nestjs/websockets": "^10.4.20",
     "ioredis": "^5.3.2",
+    "prom-client": "^15.1.3",
     "reflect-metadata": "^0.1.14",
     "rxjs": "^7.8.1",
     "uuid": "^9.0.1",
@@ -38,5 +57,36 @@
     "supertest": "^7.1.4",
     "ts-jest": "^29.1.1",
     "typescript": "^5.3.0"
+  },
+  "keywords": [
+    "websocket",
+    "gateway",
+    "multiplayer",
+    "game-server",
+    "real-time",
+    "scalable",
+    "redis",
+    "roomkit"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/daxing/gateway-worker.git",
+    "directory": "packages/gateway"
+  },
+  "bugs": {
+    "url": "https://github.com/daxing/gateway-worker/issues"
+  },
+  "homepage": "https://github.com/daxing/gateway-worker#readme",
+  "bin": {
+    "gw-gateway": "./dist/main.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
   }
 }

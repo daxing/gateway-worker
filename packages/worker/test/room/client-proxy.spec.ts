@@ -1,7 +1,7 @@
 /// <reference types="jest" />
 import { ClientProxy } from '../../src/room/client-proxy';
 import { RedisService } from '../../src/redis/redis.service';
-import { RedisChannels } from '@gw/shared';
+import { RedisChannels } from '@roomkit/core';
 
 describe('ClientProxy', () => {
   let clientProxy: ClientProxy;
@@ -117,7 +117,7 @@ describe('ClientProxy', () => {
 
   describe('broadcast', () => {
     it('should publish to broadcast channel with excludeSelf=true', async () => {
-      await clientProxy.broadcast(3001, { message: 'hello' });
+      await clientProxy.broadcast('game:action', { message: 'hello' });
 
       expect(mockRedisService.publish).toHaveBeenCalledWith(
         RedisChannels.broadcast(),
@@ -126,14 +126,14 @@ describe('ClientProxy', () => {
           workerId,
           roomId,
           excludeUserId: userId,
-          msgId: 3001,
+          msgType: 'game:action',
           payload: { message: 'hello' },
         }),
       );
     });
 
     it('should publish without excludeUserId when excludeSelf=false', async () => {
-      await clientProxy.broadcast(3001, { message: 'hello' }, false);
+      await clientProxy.broadcast('game:action', { message: 'hello' }, false);
 
       expect(mockRedisService.publish).toHaveBeenCalledWith(
         expect.any(String),
@@ -153,7 +153,7 @@ describe('ClientProxy', () => {
         workerId,
       );
 
-      await proxyWithoutRoom.broadcast(3001, { message: 'hello' });
+      await proxyWithoutRoom.broadcast('game:action', { message: 'hello' });
 
       expect(mockRedisService.publish).not.toHaveBeenCalled();
       expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Cannot broadcast'));
@@ -164,7 +164,7 @@ describe('ClientProxy', () => {
 
   describe('broadcastAll', () => {
     it('should broadcast to all players including self', async () => {
-      await clientProxy.broadcastAll(3001, { message: 'hello' });
+      await clientProxy.broadcastAll('game:action', { message: 'hello' });
 
       expect(mockRedisService.publish).toHaveBeenCalledWith(
         expect.any(String),

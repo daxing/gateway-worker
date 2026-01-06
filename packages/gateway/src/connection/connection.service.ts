@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { WebSocket } from 'ws';
 import { v4 as uuid } from 'uuid';
-import { Connection, ConnectionStatus } from '@gw/shared';
+import { Connection, ConnectionStatus } from '@roomkit/core';
 
 @Injectable()
 export class ConnectionService {
@@ -21,6 +21,7 @@ export class ConnectionService {
     const connection: Connection = {
       id,
       status: 'connected',
+      rooms: new Set<string>(),  // 初始化空房间集合
       lastActivity: now,
       createdAt: now,
     };
@@ -71,29 +72,102 @@ export class ConnectionService {
     const conn = this.connections.get(connectionId);
     if (conn) {
       conn.userId = userId;
+      conn.identifiedAt = Date.now();  // 记录认证时间
       this.userConnections.set(userId, connectionId);
     }
   }
 
   /**
-   * 设置连接的房间
+   * 添加房间到连接（支持多房间）
    */
-  setRoom(connectionId: string, roomId: string | undefined): void {
+  addRoom(connectionId: string, roomId: string): void {
     const conn = this.connections.get(connectionId);
     if (conn) {
+      conn.rooms.add(roomId);
+      // 兼容旧代码：currentRoom 指向最新加入的房间
       conn.currentRoom = roomId;
-      conn.status = roomId ? 'in-room' : 'identified';
+      conn.status = 'in-room';
       conn.lastActivity = Date.now();
+      this.logger.debug(`Connection ${connectionId} joined room ${roomId}, rooms: [${[...conn.rooms].join(', ')}]`);
     }
   }
 
   /**
-   * 发送消息给连接
+   * 从连接移除房间
+   */
+  removeRoom(connectionId: string, roomId: string): void {
+    const conn = this.connections.get(connectionId);
+    if (conn) {
+      conn.rooms.delete(roomId);
+      // 更新 currentRoom：如果还有其他房间，指向第一个；否则清空
+      if (conn.rooms.size > 0) {
+        conn.currentRoom = [...conn.rooms][0];
+      } else {
+        conn.currentRoom = undefined;
+        conn.status = 'identified';
+      }
+      conn.lastActivity = Date.now();
+      this.logger.debug(`Connection ${connectionId} left room ${roomId}, rooms: [${[...conn.rooms].join(', ')}]`);
+    }
+  }
+
+  /**
+   * 检查连接是否在指定房间
+   */
+  isInRoom(connectionId: string, roomId: string): boolean {
+    const conn = this.connections.get(connectionId);
+    return conn?.rooms.has(roomId) ?? false;
+  }
+
+  /**
+   * 获取连接所在的所有房间
+   */
+  getRooms(connectionId: string): string[] {
+    const conn = this.connections.get(connectionId);
+    return conn ? [...conn.rooms] : [];
+  }
+
+  /**
+   * 设置连接的房间（兼容旧代码，推荐使用 addRoom/removeRoom）
+   * @deprecated 使用 addRoom/removeRoom 代替
+   */
+  setRoom(connectionId: string, roomId: string | undefined): void {
+    const conn = this.connections.get(connectionId);
+    if (conn) {
+      if (roomId) {
+        this.addRoom(connectionId, roomId);
+      } else {
+        // 清空所有房间
+        conn.rooms.clear();
+        conn.currentRoom = undefined;
+        conn.status = 'identified';
+        conn.lastActivity = Date.now();
+      }
+    }
+  }
+
+  /**
+   * 发送消息给连接（旧格式，使用 msgId）
    */
   send(connectionId: string, msgId: number, payload: unknown): boolean {
     const socket = this.sockets.get(connectionId);
     if (socket && socket.readyState === WebSocket.OPEN) {
       const message = JSON.stringify({ msgId, payload });
+      socket.send(message);
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * 发送消息给连接（使用 msgType 字符串格式）
+   */
+  sendByType(connectionId: string, msgType: string, payload: unknown, reqId?: string): boolean {
+    const socket = this.sockets.get(connectionId);
+    if (socket && socket.readyState === WebSocket.OPEN) {
+      const message = reqId 
+        ? JSON.stringify({ msgType, payload, reqId })
+        : JSON.stringify({ msgType, payload });
       socket.send(message);
       return true;
     }
@@ -166,6 +240,31 @@ export class ConnectionService {
     }
 
     return timedOut;
+  }
+
+  /**
+   * 检查空闲连接（认证后但未加入任何房间）
+   * 
+   * @param idleTimeoutMs 空闲超时毫秒数
+   * @returns 需要清理的连接ID列表
+   */
+  checkIdleConnections(idleTimeoutMs: number): string[] {
+    const now = Date.now();
+    const idle: string[] = [];
+
+    for (const [id, conn] of this.connections) {
+      // 只检查已认证但未在任何房间的连接
+      if (
+        conn.status === 'identified' &&
+        conn.identifiedAt &&
+        conn.rooms.size === 0 &&
+        now - conn.identifiedAt > idleTimeoutMs
+      ) {
+        idle.push(id);
+      }
+    }
+
+    return idle;
   }
 
   /**

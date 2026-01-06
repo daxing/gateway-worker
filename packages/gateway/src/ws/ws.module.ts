@@ -1,10 +1,30 @@
-import { Module } from '@nestjs/common';
+import { Module, DynamicModule } from '@nestjs/common';
 import { WsGateway } from './ws.gateway';
 import { MessageRouterService } from './message-router.service';
 import { ResponseHandlerService } from './response-handler.service';
 import { RateLimiterService } from '../ratelimit/rate-limiter.service';
+import { SessionModule } from '../session/session.module';
 
-@Module({
-  providers: [WsGateway, MessageRouterService, ResponseHandlerService, RateLimiterService],
-})
-export class WsGatewayModule {}
+export interface WsModuleOptions {
+  port?: number;
+}
+
+@Module({})
+export class WsGatewayModule {
+  static forRoot(options: WsModuleOptions = {}): DynamicModule {
+    return {
+      module: WsGatewayModule,
+      imports: [SessionModule],
+      providers: [
+        {
+          provide: 'WS_PORT',
+          useValue: options.port || 18080,
+        },
+        WsGateway, 
+        MessageRouterService, 
+        ResponseHandlerService, 
+        RateLimiterService
+      ],
+    };
+  }
+}
