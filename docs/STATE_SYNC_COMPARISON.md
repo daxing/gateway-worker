@@ -154,7 +154,7 @@ room.onStateChange((state) => {
 - Binary (full): ~3KB/update
 - Binary (delta): ~0.5KB/update（仅发送变化）
 
-**示例项目：** [examples/blackjack](../examples/blackjack)（即将添加）
+**示例项目：** 参考 [examples/simple-chat](../examples/simple-chat)
 
 ---
 
@@ -271,7 +271,7 @@ export default defineConfig({
 - 📦 [@roomkit/state API 文档](../packages/state/README.md)
 - 📦 [@roomkit/client API 文档](../packages/client/README.md)
 - 🎮 [Simple Chat 示例](../examples/simple-chat) - JSON
-- 🎮 [Blackjack 示例](../examples/blackjack) - Binary
+- 💬 [Simple Chat 示例](../examples/simple-chat) - JSON
 - 💬 [Discord 社区](https://discord.gg/roomkit) - 获取帮助
 
 ## 常见问题
@@ -310,9 +310,5 @@ A: 可以，但需要构建工具支持装饰器。或者使用运行时反射�
 ```bash
 # JSON 同步（推荐新手）
 cd examples/simple-chat
-pnpm install && pnpm dev
-
-# Binary 同步（高性能）
-cd examples/blackjack
 pnpm install && pnpm dev
 ```

@@ -143,8 +143,8 @@ pnpm dev
 
 **多Gateway模式（推荐）：**
 ```bash
-cd examples/blackjack
-./start-simple-multi.sh
+cd examples/simple-test
+pnpm dev
 ```
 
 ## ⚡ 多Gateway部署
@@ -161,28 +161,11 @@ cd examples/blackjack
 | Gateway-2 WebSocket | 27101 | 备用WebSocket连接 |
 | Gateway-2 Admin | 27201 | Gateway-2管理接口 |
 
-### 负载测试
+### 测试连接
 
 ```bash
-cd examples/blackjack
-
-# 运行多Gateway负载测试
-npx ts-node multi-gateway-test.ts
-
-# 单客户端测试  
-npx ts-node test-client.ts
-
-# 压力测试
-npx ts-node stress-test.ts
-```
-
-### 健康检查
-
-```bash
-# 检查各服务状态
-curl http://localhost:18081/admin/health  # Gateway-1
-curl http://localhost:18084/admin/health  # Gateway-2  
-curl http://localhost:18082/admin/health  # Worker
+cd examples/simple-test
+pnpm test
 ```
 pnpm build:shared
 ```
@@ -284,6 +267,94 @@ Client <- Gateway <- Redis(gf:rpc:gateway:g1) <- Worker
 - ✅ 状态同步
 - ✅ 用户鉴权
 - ❌ **不负责** 连接管理
+
+### 重连机制
+
+框架提供健壮的断线重连机制，支持以下场景：
+
+#### 1. 客户端断线重连
+
+客户端网络中断后重新连接：
+
+```typescript
+// 客户端自动重连
+const client = new Client('ws://localhost:27100', {
+  autoReconnect: true,
+  reconnectMaxAttempts: 5
+});
+
+// 使用 sessionToken 重连
+const sessionToken = client.getSessionToken();
+await client.reconnect(sessionToken);
+```
+
+**重连流程：**
+1. 客户端保存 `sessionToken`
+2. 重新建立 WebSocket 连接
+3. 发送 `gw:reconnect` 消息附带 sessionToken
+4. Gateway 从 Redis 恢复会话信息
+5. Gateway 通知所有 Worker 更新连接映射
+6. 客户端收到 `gw:reconnect:ok` 确认
+
+#### 2. Gateway 重启恢复
+
+Gateway 重启不影响已建立的房间：
+
+- **会话持久化**: 用户会话存储在 Redis（TTL: 24小时）
+- **房间映射**: 房间与 Worker 的映射关系保存在 Redis
+- **透明恢复**: 客户端重连后自动恢复所有房间状态
+
+#### 3. Worker 重启容错
+
+Worker 重启时，框架提供自动重试机制：
+
+**重连验证流程：**
+
+```
+客户端重连 → Gateway 发送 reconnect-room 到 Worker (尝试 1/3)
+              ↓
+Worker 验证房间是否存在（可能还在启动中）
+              ↓
+失败 → Gateway 指数退避重试: 1s → 2s → 4s
+              ↓
+成功 → 清理重试状态，重连完成
+              ↓
+达到最大次数 → 清理会话，通知客户端 ROOM_CLOSING
+```
+
+**重试配置：**
+- 最大重试次数: 3次
+- 退避策略: 指数退避（1s, 2s, 4s）
+- 总耗时: 约7秒
+- 失败处理: 清理会话并通知客户端房间已关闭
+
+**Worker 侧验证：**
+```typescript
+// Worker 收到 reconnect-room 消息时验证
+if (!room.exists(roomId)) {
+  return { success: false, error: 'ROOM_NOT_FOUND' };
+}
+if (!room.hasPlayer(userId)) {
+  return { success: false, error: 'USER_NOT_IN_ROOM' };
+}
+// 验证通过，更新连接信息
+```
+
+**客户端处理：**
+```typescript
+room.onMessage('gw:room:closing', (data) => {
+  if (data.reason === 'reconnect-failed') {
+    // 房间已不存在，提示用户重新加入
+    console.log('重连失败，房间已关闭:', data.error);
+  }
+});
+```
+
+**最佳实践：**
+- ✅ 客户端实现自动重连逻辑
+- ✅ Worker 启动时快速加载核心房间数据
+- ✅ 使用延迟加载策略（按需恢复房间）
+- ✅ 监控重连失败率，调整重试参数
 
 ## 📚 状态同步指南
 

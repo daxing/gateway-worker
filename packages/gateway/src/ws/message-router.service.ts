@@ -20,12 +20,30 @@ import { RedisService } from '../redis/redis.service';
 import { ConnectionService } from '../connection/connection.service';
 import { SessionService } from '../session/session.service';
 
+/**
+ * 重连尝试状态接口
+ */
+interface ReconnectAttempt {
+  connectionId: string;
+  userId: string;
+  roomId: string;
+  gameType: string;
+  workerId: string;
+  attemptCount: number;
+  maxAttempts: number;
+  lastAttemptTime: number;
+  requestId?: string;
+}
+
 @Injectable()
 export class MessageRouterService {
   private readonly logger = new Logger(MessageRouterService.name);
 
   // 房间路由缓存 (roomId -> workerId)
   private roomRoutes = new Map<string, string>();
+
+  // 重连尝试状态存储 (key: userId:roomId)
+  private reconnectAttempts = new Map<string, ReconnectAttempt>();
 
   constructor(
     private readonly configService: ConfigService,
@@ -391,10 +409,25 @@ export class MessageRouterService {
       // 更新本地连接的房间信息
       this.connectionService.addRoom(connection.id, roomId);
 
+      // 记录重连尝试状态（首次尝试）
+      const attemptKey = `${userId}:${roomId}`;
+      const requestId = uuid();
+      this.reconnectAttempts.set(attemptKey, {
+        connectionId: connection.id,
+        userId,
+        roomId,
+        gameType,
+        workerId,
+        attemptCount: 1,
+        maxAttempts: 3,
+        lastAttemptTime: Date.now(),
+        requestId,
+      });
+
       // 通知 Worker 更新房间成员的连接信息（轻量级通知，不发送状态）
       const updateMessage: GatewayToWorkerMessage = {
         type: 'reconnect-room',
-        requestId: uuid(),
+        requestId,
         gatewayId: this.configService.gatewayId,
         connectionId: connection.id,
         userId,
@@ -421,6 +454,78 @@ export class MessageRouterService {
     await this.sessionService.refreshSession(userId, true);
     
     this.logger.log(`User ${userId} reconnected successfully, rejoined ${roomsInfo.length} rooms`);
+  }
+
+  /**
+   * 重试重连房间
+   * 
+   * @returns true 如果正在重试，false 如果达到最大次数
+   */
+  async retryReconnectRoom(
+    connectionId: string,
+    userId: string,
+    roomId: string,
+    error: string,
+  ): Promise<boolean> {
+    const attemptKey = `${userId}:${roomId}`;
+    const attempt = this.reconnectAttempts.get(attemptKey);
+
+    if (!attempt) {
+      this.logger.warn(`[retryReconnectRoom] No attempt record found for ${attemptKey}`);
+      return false;
+    }
+
+    if (attempt.attemptCount >= attempt.maxAttempts) {
+      this.logger.warn(
+        `[retryReconnectRoom] Max attempts reached for roomId=${roomId}, userId=${userId}`,
+      );
+      this.reconnectAttempts.delete(attemptKey);
+      return false;
+    }
+
+    // 计算指数退避延迟：1s, 2s, 4s
+    const delay = Math.pow(2, attempt.attemptCount - 1) * 1000;
+
+    this.logger.log(
+      `[retryReconnectRoom] Retrying reconnect: roomId=${roomId}, userId=${userId}, attempt=${attempt.attemptCount + 1}/${attempt.maxAttempts}, delay=${delay}ms, error=${error}`,
+    );
+
+    // 延迟后重试
+    setTimeout(async () => {
+      attempt.attemptCount++;
+      attempt.lastAttemptTime = Date.now();
+
+      // 重新发送 reconnect-room 消息
+      const updateMessage: GatewayToWorkerMessage = {
+        type: 'reconnect-room',
+        requestId: attempt.requestId || uuid(),
+        gatewayId: this.configService.gatewayId,
+        connectionId: attempt.connectionId,
+        userId: attempt.userId,
+        roomId: attempt.roomId,
+        payload: {
+          sendState: false,
+        },
+        timestamp: Date.now(),
+      };
+
+      await this.redisService.publish(
+        RedisChannels.rpcWorker(attempt.workerId),
+        updateMessage,
+      );
+    }, delay);
+
+    return true;
+  }
+
+  /**
+   * 清理重连尝试状态
+   */
+  clearReconnectAttempt(userId: string, roomId: string): void {
+    const attemptKey = `${userId}:${roomId}`;
+    if (this.reconnectAttempts.delete(attemptKey)) {
+      this.logger.debug(`[clearReconnectAttempt] Cleared attempt for ${attemptKey}`);
+    }
   }
 
   /**

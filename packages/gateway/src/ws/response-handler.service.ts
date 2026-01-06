@@ -10,6 +10,7 @@ import { ConfigService } from '../config/config.service';
 import { RedisService } from '../redis/redis.service';
 import { ConnectionService } from '../connection/connection.service';
 import { SessionService } from '../session/session.service';
+import { MessageRouterService } from './message-router.service';
 
 @Injectable()
 export class ResponseHandlerService implements OnModuleInit {
@@ -20,6 +21,7 @@ export class ResponseHandlerService implements OnModuleInit {
     private readonly redisService: RedisService,
     private readonly connectionService: ConnectionService,
     private readonly sessionService: SessionService,
+    private readonly messageRouterService: MessageRouterService,
   ) {}
 
   onModuleInit() {
@@ -39,7 +41,7 @@ export class ResponseHandlerService implements OnModuleInit {
   /**
    * 处理Worker发来的直接消息
    */
-  private handleDirectMessage(messageStr: string): void {
+  private async handleDirectMessage(messageStr: string): Promise<void> {
     try {
       const message: WorkerToGatewayMessage = JSON.parse(messageStr);
 
@@ -58,6 +60,9 @@ export class ResponseHandlerService implements OnModuleInit {
           break;
         case 'user-left-room':
           this.handleUserLeftRoom(message);
+          break;
+        case 'reconnect-room-response':
+          this.handleReconnectRoomResponse(message);
           break;
         default:
           this.logger.warn(`Unknown message type: ${(message as any).type}`);
@@ -283,6 +288,69 @@ export class ResponseHandlerService implements OnModuleInit {
         }
       }
     }
+  }
+
+  /**
+   * 处理重连房间响应
+   * 
+   * Worker 验证重连请求后返回的结果：
+   * - 成功：重连已完成（无需额外操作）
+   * - 失败：房间不存在或用户不在房间中，尝试重试或清理会话
+   */
+  private async handleReconnectRoomResponse(message: WorkerToGatewayMessage): Promise<void> {
+    const { connectionId, roomId, userId, success, error, requestId } = message;
+
+    if (!connectionId || !roomId || !userId) {
+      this.logger.warn('[handleReconnectRoomResponse] Missing required fields', { connectionId, roomId, userId });
+      return;
+    }
+
+    const connection = this.connectionService.getConnection(connectionId);
+    if (!connection) {
+      this.logger.warn(`[handleReconnectRoomResponse] Connection not found: ${connectionId}`);
+      return;
+    }
+
+    if (success) {
+      // 重连成功，清理重试状态
+      this.messageRouterService.clearReconnectAttempt(userId, roomId);
+      this.logger.log(`[handleReconnectRoomResponse] Reconnect successful: roomId=${roomId}, userId=${userId}, connectionId=${connectionId}`);
+      return;
+    }
+
+    // 重连失败：尝试重试
+    this.logger.warn(`[handleReconnectRoomResponse] Reconnect failed: roomId=${roomId}, userId=${userId}, error=${error}`);
+
+    const shouldRetry = await this.messageRouterService.retryReconnectRoom(
+      connectionId,
+      userId,
+      roomId,
+      error || 'UNKNOWN_ERROR',
+    );
+
+    if (shouldRetry) {
+      // 正在重试中，等待下次响应
+      this.logger.log(`[handleReconnectRoomResponse] Retrying reconnection for roomId=${roomId}, userId=${userId}`);
+      return;
+    }
+
+    // 达到最大重试次数，清理会话并通知客户端
+    this.logger.warn(`[handleReconnectRoomResponse] Max retries reached, cleaning up session for roomId=${roomId}, userId=${userId}`);
+
+    // 从连接的房间列表中移除
+    this.connectionService.removeRoom(connectionId, roomId);
+
+    // 从会话中移除房间
+    await this.sessionService.removeRoomFromSession(userId, roomId);
+
+    // 通知客户端重连失败
+    this.connectionService.sendByType(connectionId, MessageType.ROOM_CLOSING, {
+      roomId,
+      reason: 'reconnect-failed',
+      error: error || 'UNKNOWN_ERROR',
+    }, requestId);
+
+    this.logger.log(`[handleReconnectRoomResponse] Session cleaned for failed reconnection: roomId=${roomId}, userId=${userId}`);
   }
 
   /**

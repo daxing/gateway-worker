@@ -276,7 +276,7 @@ const room = await client.joinOrCreate('game'); // state 会是 unknown
 查看完整示例：
 
 - **Simple Chat**: `examples/simple-chat` - 使用 JSON 状态
-- **Blackjack**: `examples/blackjack` - 使用 @roomkit/state
+- **Simple Chat**: `examples/simple-chat` - 使用 JSON 状态同步
 - **State Examples**: `packages/state/examples` - State 库使用示例
 
 ## 常见问题

@@ -3,7 +3,7 @@
 # Admin Dashboard 启动脚本
 
 # 使用 blackjack 游戏的环境变量
-ENV_FILE="../../examples/blackjack/backend/.env"
+ENV_FILE="../../.env"
 
 if [ ! -f "$ENV_FILE" ]; then
   echo "Error: 找不到环境变量文件: $ENV_FILE"

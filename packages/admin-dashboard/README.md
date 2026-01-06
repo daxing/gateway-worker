@@ -144,7 +144,7 @@ pnpm dev
 
 1. 启动游戏后端（Gateway + Worker）
 ```bash
-cd examples/blackjack/backend
+cd examples/simple-test
 ./start-simple-multi.sh
 ```
 

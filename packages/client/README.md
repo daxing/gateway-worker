@@ -231,9 +231,9 @@ class GameClient {
 }
 ```
 
-### Blackjack Client Example
+### Chat Client Example
 
-See [examples/blackjack-client.ts](./examples/blackjack-client.ts) for a complete example.
+See [examples/simple-chat-client.ts](./examples/simple-chat-client.ts) for a complete example.
 
 ## Type Safety
 

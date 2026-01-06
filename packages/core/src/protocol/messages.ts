@@ -55,7 +55,8 @@ export type WorkerToGatewayMessageType =
   | 'client-response'
   | 'kick-connection'
   | 'user-joined-room'
-  | 'user-left-room';
+  | 'user-left-room'
+  | 'reconnect-room-response';
 
 /**
  * Worker -> Gateway 消息格式（单播响应）

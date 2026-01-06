@@ -578,18 +578,27 @@ export class MessageHandlerService implements OnModuleInit {
    * - 只更新 Redis 中的连接信息（Gateway ID + Connection ID）
    * - 默认不发送状态（客户端已有状态，避免不必要的网络开销）
    * - Worker 内存中的 Room 对象和玩家数据都还在，无需重建
+   * 
+   * **失败响应机制**：
+   * - 如果房间不存在或用户不在房间中，返回失败响应
+   * - Gateway 收到失败后清理会话中的该房间信息
+   * - 允许客户端重新加入房间
    */
   private async handleReconnectRoom(msg: GatewayToWorkerMessage): Promise<void> {
-    const { userId, roomId, gatewayId, connectionId, payload } = msg;
+    const { userId, roomId, gatewayId, connectionId, payload, requestId } = msg;
 
     if (!userId || !roomId) {
       this.logger.warn('Invalid reconnect-room message: missing userId or roomId');
+      // 发送失败响应
+      await this.sendReconnectRoomResponse(gatewayId, connectionId ?? '', roomId ?? '', userId ?? '', false, 'INVALID_REQUEST', requestId);
       return;
     }
 
     const room = this.roomManager.getRoom(roomId);
     if (!room) {
-      this.logger.warn(`Room ${roomId} not found for reconnect`);
+      this.logger.warn(`Room ${roomId} not found for reconnect (user: ${userId})`);
+      // 发送失败响应：房间已不存在
+      await this.sendReconnectRoomResponse(gatewayId, connectionId, roomId, userId, false, 'ROOM_NOT_FOUND', requestId);
       return;
     }
 
@@ -597,6 +606,8 @@ export class MessageHandlerService implements OnModuleInit {
     const player = room.getPlayer(userId);
     if (!player) {
       this.logger.warn(`User ${userId} not in room ${roomId}`);
+      // 发送失败响应：用户不在房间中
+      await this.sendReconnectRoomResponse(gatewayId, connectionId, roomId, userId, false, 'USER_NOT_IN_ROOM', requestId);
       return;
     }
 
@@ -614,6 +625,9 @@ export class MessageHandlerService implements OnModuleInit {
     );
 
     this.logger.log(`Updated connection info for user ${userId} in room ${roomId}: ${gatewayId}/${connectionId}`);
+
+    // 发送成功响应
+    await this.sendReconnectRoomResponse(gatewayId, connectionId, roomId, userId, true, undefined, requestId);
 
     // 根据 payload 决定是否发送状态（默认不发送）
     // 预留扩展性：未来如果需要其他重连场景可以设置 sendState: true
@@ -641,6 +655,33 @@ export class MessageHandlerService implements OnModuleInit {
         this.logger.error(`Failed to send state to reconnected user ${userId}:`, error);
       }
     }
+  }
+
+  /**
+   * 发送房间重连响应
+   */
+  private async sendReconnectRoomResponse(
+    gatewayId: string,
+    connectionId: string,
+    roomId: string,
+    userId: string | undefined,
+    success: boolean,
+    error?: string,
+    requestId?: string,
+  ): Promise<void> {
+    const response: WorkerToGatewayMessage = {
+      type: 'reconnect-room-response',
+      requestId,
+      workerId: this.workerId,
+      connectionId,
+      userId,
+      roomId,
+      success,
+      error,
+      timestamp: Date.now(),
+    };
+
+    await this.sendToGateway(gatewayId, response);
   }
 
   private async sendToGateway(
