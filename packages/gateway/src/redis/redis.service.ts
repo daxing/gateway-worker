@@ -149,13 +149,18 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   private async unregisterGateway(): Promise<void> {
     const gatewayId = this.configService.gatewayId;
 
+    // 更新状态为离线，并设置较长的TTL（5分钟）以支持快速重启恢复
+    await this.client.hset(RedisKeys.gateway(gatewayId), 'status', 'offline');
+    await this.client.hset(RedisKeys.gateway(gatewayId), 'offlineAt', Date.now().toString());
+    await this.client.expire(RedisKeys.gateway(gatewayId), 300); // 5分钟TTL
+
     // 从Gateway列表中移除
     await this.client.srem(RedisKeys.gatewaysAll(), gatewayId);
 
-    // 删除Gateway信息
-    await this.client.del(RedisKeys.gateway(gatewayId));
+    // 删除Gateway信息（改为设置TTL，不立即删除）
+    // await this.client.del(RedisKeys.gateway(gatewayId));
 
-    this.logger.log(`Gateway unregistered: ${gatewayId}`);
+    this.logger.log(`Gateway unregistered: ${gatewayId}, offline TTL: 300s`);
   }
 
   /**
@@ -281,6 +286,47 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     
     if (cleaned > 0) {
       this.logger.log(`Cleaned up ${cleaned} dead worker(s)`);
+    }
+    
+    // 一致性检查：清理孤立的 gameType 集合成员
+    await this.cleanupOrphanedGameTypeEntries();
+  }
+
+  /**
+   * 清理孤立的 gameType 集合成员
+   * 检查 gw:workers:<gameType> 中是否有已不存在的 worker
+   */
+  private async cleanupOrphanedGameTypeEntries(): Promise<void> {
+    const gameTypePattern = 'gw:workers:*';
+    const keys = await this.client.keys(gameTypePattern);
+    
+    let totalCleaned = 0;
+    for (const key of keys) {
+      // 获取集合中的所有 worker ID
+      const workerIds = await this.client.smembers(key);
+      
+      for (const workerId of workerIds) {
+        // 检查 worker 是否还存在
+        const exists = await this.client.exists(RedisKeys.worker(workerId));
+        
+        if (!exists) {
+          // Worker 不存在，从集合中移除
+          await this.client.srem(key, workerId);
+          totalCleaned++;
+          this.logger.debug(`Removed orphaned worker ${workerId} from ${key}`);
+        }
+      }
+      
+      // 如果集合为空，删除集合
+      const count = await this.client.scard(key);
+      if (count === 0) {
+        await this.client.del(key);
+        this.logger.debug(`Deleted empty gameType set: ${key}`);
+      }
+    }
+    
+    if (totalCleaned > 0) {
+      this.logger.log(`Cleaned up ${totalCleaned} orphaned gameType entries`);
     }
   }
 
