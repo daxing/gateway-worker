@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import 'dotenv/config';
 import { createWorker } from '@roomkit/worker';
 import { TicTacToeRoom } from './rooms/TicTacToeRoom.js';
 
@@ -9,9 +10,9 @@ async function main() {
       port: parseInt(process.env.REDIS_PORT || '6379'),
       password: process.env.REDIS_PASSWORD,
     },
-    rooms: [
-      { name: 'tictactoe', room: TicTacToeRoom }
-    ],
+    rooms: {
+      tictactoe: TicTacToeRoom,
+    },
     admin: {
       port: 28200,
     },

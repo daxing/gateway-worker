@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import 'dotenv/config';
 import { createGateway } from '@roomkit/gateway';
 
 async function main() {
