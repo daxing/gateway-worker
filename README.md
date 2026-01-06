@@ -17,6 +17,19 @@
 - 🛡️ **熔断保护** - 内置熔断器，防止级联故障
 - 🔧 **运维友好** - 完善的Admin API、指标监控和房间迁移
 - 🧪 **测试完备** - 单元测试、集成测试、负载测试全覆盖
+- 🎯 **多平台客户端** - 支持 TypeScript/JavaScript、Unity C#
+
+## 📦 包列表
+
+| 包名 | 版本 | 说明 |
+|------|------|------|
+| [@roomkit/gateway](packages/gateway) | 1.3.1 | WebSocket 网关服务 |
+| [@roomkit/worker](packages/worker) | 1.3.1 | 游戏逻辑处理服务 |
+| [@roomkit/client](packages/client) | 1.3.1 | TypeScript/JS 客户端 |
+| [@roomkit/core](packages/core) | 1.3.1 | 核心协议和类型 |
+| [@roomkit/state](packages/state) | 1.2.1 | 二进制状态同步 |
+| [@roomkit/create](packages/create-roomkit) | 1.3.2 | 项目脚手架 |
+| [client-csharp](packages/client-csharp) | 1.3.1 | Unity C# 客户端 |
 
 ## 📋 目录
 
@@ -41,12 +54,20 @@
 
 ### 安装
 
+**TypeScript/JavaScript**
 ```bash
 # 从 npm 安装
 npm install @roomkit/gateway @roomkit/worker @roomkit/client
 
 # 或使用 pnpm
 pnpm add @roomkit/gateway @roomkit/worker @roomkit/client
+```
+
+**Unity C#**
+```bash
+# 复制文件到 Assets/Scripts/RoomKit/
+# 或通过 Unity Package Manager 安装
+# 详见 packages/client-csharp/INSTALLATION.md
 ```
 
 ### 环境变量配置
@@ -128,7 +149,29 @@ room.onMessage('chat', (data) => {
 room.send('chat', 'Hello World!');
 ```
 
-查看完整示例：[examples/simple-chat](examples/simple-chat/)
+**Unity C# 客户端**
+```csharp
+using RoomKit;
+
+var client = new RoomKitClient("ws://localhost:27100/ws");
+await client.AuthAsync("user-token");
+
+var room = await client.JoinOrCreateAsync<GameState>("game_type");
+
+room.OnStateChange += (state) => {
+    Debug.Log($"Players: {state.Players.Count}");
+};
+
+room.OnMessage<ChatMessage>("chat", (msg) => {
+    Debug.Log($"{msg.Username}: {msg.Content}");
+});
+
+room.Send("chat", new { content = "Hello from Unity!" });
+```
+
+查看完整示例：
+- TypeScript: [examples/simple-chat](examples/simple-chat/)
+- Unity C#: [packages/client-csharp/Examples](packages/client-csharp/Examples/)
 
 ### 启动服务
 
