@@ -128,6 +128,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       gatewayId,
       status: 'active',  // 状态: active | draining
       connectionCount: 0,
+      maxConnections: this.configService.maxConnections || 10000,
       lastHeartbeat: Date.now(),
       startedAt: Date.now(),
       wsPort: this.configService.port,

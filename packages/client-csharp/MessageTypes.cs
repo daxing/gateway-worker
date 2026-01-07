@@ -59,6 +59,20 @@ namespace RoomKit
         /// <summary>重连房间响应</summary>
         public const string RECONNECT_ROOM_RESPONSE = "gw:reconnect:room:response";
         
+        /// <summary>服务器要求客户端重连（热更新）</summary>
+        public const string SERVER_RECONNECT = "gw:server:reconnect";
+        
+        // ============ 房间迁移 ============
+        
+        /// <summary>房间正在迁移</summary>
+        public const string ROOM_MIGRATING = "gw:room:migrating";
+        
+        /// <summary>房间迁移完成</summary>
+        public const string ROOM_MIGRATION_COMPLETE = "gw:room:migration:complete";
+        
+        /// <summary>房间迁移失败</summary>
+        public const string ROOM_MIGRATION_FAILED = "gw:room:migration:failed";
+        
         // ============ 错误消息 ============
         
         /// <summary>错误消息</summary>

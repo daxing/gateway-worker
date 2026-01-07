@@ -273,4 +273,48 @@ export class ConnectionService {
   getAllConnections(): Map<string, Connection> {
     return this.connections;
   }
+
+  /**
+   * 广播重连通知到所有连接
+   * @param reason 重连原因
+   * @param gracePeriod 宽限期（毫秒）
+   * @returns 通知的连接数和失败数
+   */
+  broadcastReconnect(reason: string = 'server_update', gracePeriod: number = 5000): {
+    notified: number;
+    failed: number;
+  } {
+    let notified = 0;
+    let failed = 0;
+
+    const message = JSON.stringify({
+      type: 'gw:server:reconnect',
+      payload: {
+        reason,
+        gracePeriod,
+        timestamp: Date.now(),
+      },
+    });
+
+    for (const [connectionId, socket] of this.sockets) {
+      if (socket.readyState === WebSocket.OPEN) {
+        try {
+          socket.send(message);
+          notified++;
+          this.logger.debug(`Sent reconnect notification to ${connectionId}`);
+        } catch (error) {
+          failed++;
+          this.logger.error(`Failed to send reconnect to ${connectionId}`, error);
+        }
+      } else {
+        failed++;
+      }
+    }
+
+    this.logger.log(
+      `Broadcast reconnect notification: ${notified} succeeded, ${failed} failed`
+    );
+
+    return { notified, failed };
+  }
 }

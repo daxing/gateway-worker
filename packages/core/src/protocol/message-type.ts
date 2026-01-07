@@ -94,18 +94,24 @@ export const MSG_ROOM_CLOSING = 'gw:room:closing';
 /** 系统消息/公告（服务端→客户端） */
 export const MSG_SYSTEM = 'gw:system';
 
-// ============ 错误消息 ============
+// ============ 热更新/迁移消息 ============
 
-/** 错误消息（服务端→客户端） */
-export const MSG_ERROR = 'gw:error';
+/** 服务器通知客户端重连（服务端→客户端） */
+export const MSG_SERVER_RECONNECT = 'gw:server:reconnect';
 
-// ============ 房间迁移消息 ============
-
-/** 房间迁移中通知（服务端→客户端） */
+/** 房间正在迁移通知（服务端→客户端） */
 export const MSG_ROOM_MIGRATING = 'gw:room:migrating';
 
 /** 房间迁移完成通知（服务端→客户端） */
 export const MSG_ROOM_MIGRATION_COMPLETE = 'gw:room:migration:complete';
+
+/** 房间迁移失败通知（服务端→客户端） */
+export const MSG_ROOM_MIGRATION_FAILED = 'gw:room:migration:failed';
+
+// ============ 错误消息 ============
+
+/** 错误消息（服务端→客户端） */
+export const MSG_ERROR = 'gw:error';
 
 /**
  * 所有内置消息类型的集合（用于类型检查）

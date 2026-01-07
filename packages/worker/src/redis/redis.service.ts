@@ -93,6 +93,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       status: 'active',  // 状态: active | draining | offline
       roomCount: 0,
       playerCount: 0,
+      maxRooms: this.configService.maxRooms || 100,
       lastHeartbeat: Date.now(),
       startedAt: Date.now(),
     });

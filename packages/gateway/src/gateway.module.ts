@@ -9,6 +9,10 @@ import { AdminModule } from './admin/admin.module';
 import { RateLimitModule } from './ratelimit/rate-limit.module';
 import { MetricsModule } from './metrics/metrics.module';
 import { GracefulShutdownService } from './lifecycle/graceful-shutdown.service';
+import { LoadBalancerService } from './loadbalancer/load-balancer.service';
+import { MigrationPlannerService } from './loadbalancer/migration-planner.service';
+import { ClusterAdminService } from './admin/cluster-admin.service';
+import { ClusterAdminController } from './admin/cluster-admin.controller';
 
 export interface GatewayModuleOptions {
   wsPort?: number;
@@ -30,8 +34,19 @@ export class GatewayModule {
         RateLimitModule,
         MetricsModule,
       ],
-      providers: [GracefulShutdownService],
-      exports: [GracefulShutdownService],
+      controllers: [ClusterAdminController],
+      providers: [
+        GracefulShutdownService,
+        LoadBalancerService,
+        MigrationPlannerService,
+        ClusterAdminService,
+      ],
+      exports: [
+        GracefulShutdownService,
+        LoadBalancerService,
+        MigrationPlannerService,
+        ClusterAdminService,
+      ],
     };
   }
 }

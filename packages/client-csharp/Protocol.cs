@@ -220,4 +220,20 @@ namespace RoomKit
         public string reason;
         public string message;
     }
+    
+    /// <summary>
+    /// 服务器要求重连数据
+    /// </summary>
+    [Serializable]
+    public class ServerReconnectData
+    {
+        /// <summary>重连原因（如 "hot_update"）</summary>
+        public string reason;
+        
+        /// <summary>宽限期（毫秒）</summary>
+        public int gracePeriod;
+        
+        /// <summary>附加消息</summary>
+        public string message;
+    }
 }

@@ -738,7 +738,8 @@ export class MessageRouterService {
 
     if (workers.length === 0) return null;
 
-    // TODO: 实现更智能的负载均衡
+    // TODO: 集成LoadBalancer实现智能负载均衡
+    // 当前使用随机选择
     return workers[Math.floor(Math.random() * workers.length)];
   }
 

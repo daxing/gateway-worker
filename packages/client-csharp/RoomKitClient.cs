@@ -449,6 +449,10 @@ namespace RoomKit
                     // 心跳响应，忽略
                     break;
                     
+                case MessageType.SERVER_RECONNECT:
+                    _ = HandleServerReconnectAsync(payload);
+                    break;
+                    
                 default:
                     Debug.LogWarning($"Unhandled system message: {msgType}");
                     break;
@@ -555,6 +559,99 @@ namespace RoomKit
         {
             heartbeatCts?.Cancel();
             heartbeatCts = null;
+        }
+        
+        // ============ 服务器重连处理 ============
+        
+        /// <summary>
+        /// 处理服务器要求重连的消息（用于热更新）
+        /// </summary>
+        private async Task HandleServerReconnectAsync(object payload)
+        {
+            try
+            {
+                var data = ConvertObject<ServerReconnectData>(payload);
+                var gracePeriod = data.gracePeriod > 0 ? data.gracePeriod : 3000;
+                
+                Debug.Log($"Server requested reconnect. Reason: {data.reason}, Grace period: {gracePeriod}ms");
+                
+                // 保存当前房间列表
+                var activeRooms = new List<string>(rooms.Keys);
+                
+                // 等待宽限期
+                await Task.Delay(gracePeriod);
+                
+                // 断开连接
+                Disconnect();
+                
+                // 等待一小段时间让服务器准备好
+                await Task.Delay(1000);
+                
+                // 重新连接
+                await ConnectAsync();
+                
+                // 如果有 sessionToken，重新认证
+                if (!string.IsNullOrEmpty(sessionToken))
+                {
+                    try
+                    {
+                        var response = await RequestAsync<AuthResponse>(MessageType.AUTH, new
+                        {
+                            sessionToken
+                        });
+                        
+                        if (response.success)
+                        {
+                            UserId = response.userId;
+                            SetState(ConnectionState.Authenticated);
+                            Debug.Log("Reconnected and re-authenticated successfully");
+                            
+                            // 尝试重新加入房间
+                            foreach (var roomId in activeRooms)
+                            {
+                                await RejoinRoomAsync(roomId);
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.LogError($"Failed to re-authenticate: {ex.Message}");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"Failed to handle server reconnect: {ex.Message}");
+            }
+        }
+        
+        /// <summary>
+        /// 重新加入房间
+        /// </summary>
+        private async Task RejoinRoomAsync(string roomId)
+        {
+            try
+            {
+                if (!rooms.TryGetValue(roomId, out var roomObj))
+                {
+                    return;
+                }
+                
+                // 向服务器请求重新加入
+                var response = await RequestAsync<object>(MessageType.RECONNECT_ROOM, new
+                {
+                    roomId,
+                    userId = UserId,
+                    sessionToken
+                });
+                
+                Debug.Log($"Rejoined room {roomId} after server reconnect");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"Failed to rejoin room {roomId}: {ex.Message}");
+                rooms.Remove(roomId);
+            }
         }
         
         // ============ 工具方法 ============

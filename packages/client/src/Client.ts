@@ -680,6 +680,12 @@ export class Client {
         return;
       }
       
+      // 处理服务器重连通知
+      if (msgType === 'gw:server:reconnect') {
+        this.handleServerReconnect(message.payload);
+        return;
+      }
+      
       // 路由到房间处理（同时传递msgType和msgId）
       this.routeToRoom(msgType, msgId, message.payload);
       
@@ -694,6 +700,92 @@ export class Client {
   private isResponseMessage(msgId: number): boolean {
     // MessageId 已废弃，始终返回 false
     return false;
+  }
+  
+  /**
+   * 处理服务器重连通知
+   */
+  private handleServerReconnect(payload: any): void {
+    const { reason, gracePeriod, timestamp } = payload;
+    
+    this.logger(
+      `Server requested reconnect: reason=${reason}, gracePeriod=${gracePeriod}ms`
+    );
+
+    // 如果有宽限期，等待指定时间后重连
+    if (gracePeriod && gracePeriod > 0) {
+      setTimeout(() => {
+        this.reconnectAfterServerRequest();
+      }, gracePeriod);
+    } else {
+      // 立即重连
+      this.reconnectAfterServerRequest();
+    }
+  }
+
+  /**
+   * 服务器请求后执行重连
+   */
+  private async reconnectAfterServerRequest(): Promise<void> {
+    this.logger('Reconnecting after server request...');
+
+    try {
+      // 保存当前房间信息
+      const roomsToReconnect = Array.from(this._rooms.values()).map(room => ({
+        id: room.id,
+        name: room.name,
+      }));
+
+      // 断开当前连接
+      this.disconnect();
+
+      // 等待一小段时间
+      await new Promise(resolve => setTimeout(resolve, 1000));
+
+      // 重新连接
+      if (this.sessionToken) {
+        await this.connect();
+        
+        // 使用 sessionToken 重新认证
+        const response = await this.request<{
+          success: boolean;
+          userId?: string;
+          rooms?: Array<{ roomId: string; gameType: string }>;
+          error?: string;
+        }>(MessageType.MSG_RECONNECT, {
+          sessionToken: this.sessionToken,
+        });
+
+        if (response.success && response.userId) {
+          this._userId = response.userId;
+          this.setState('authenticated');
+
+          // 重新加入房间
+          if (response.rooms) {
+            for (const roomInfo of response.rooms) {
+              const room = new Room(this, roomInfo.roomId, roomInfo.gameType, this._userId!);
+              this._rooms.set(roomInfo.roomId, room);
+              
+              // 请求房间状态
+              await this.request(MessageType.MSG_ROOM_JOIN, {
+                roomId: roomInfo.roomId,
+              });
+            }
+          }
+
+          this.logger('Reconnected successfully after server request');
+        } else {
+          throw new Error(response.error || 'Reconnect failed');
+        }
+      }
+    } catch (error) {
+      console.error('[Client] Failed to reconnect after server request:', error);
+      
+      // 如果自动重连开启，继续尝试
+      if (this.options.autoReconnect) {
+        this.autoReconnect();
+      }
+    }
   }
   
   private routeToRoom(msgType: string | undefined, msgId: number | undefined, payload: any): void {
